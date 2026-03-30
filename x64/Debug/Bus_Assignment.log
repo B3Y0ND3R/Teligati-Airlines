@@ -1,0 +1,9 @@
+﻿  glad.c
+  airplane.cpp
+  airport.cpp
+  main.cpp
+  stb_image.cpp
+  Generating Code...
+LINK : warning LNK4098: defaultlib 'LIBCMTD' conflicts with use of other libs; use /NODEFAULTLIB:library
+  Bus_Assignment.vcxproj -> D:\bb\Bus_Assignment\x64\Debug\Bus_Assignment.exe
+  Copying JPG/PNG textures to output folder (so basin.jpg etc. load at run time)

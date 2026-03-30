@@ -1,0 +1,19 @@
+Terminal building exterior facade tweak (curtain-wall style caps)
+=================================================================
+
+If you want the OLD exterior wall look back:
+
+  1. Close the project / stop the app.
+  2. Copy this file over airport.cpp:
+
+       airport.cpp.backup-before-terminal-facade-curtainwall  ->  airport.cpp
+
+  3. Rebuild the solution.
+
+The backup was taken before adding:
+  - Outward-projecting mullion caps on all four exterior faces (same pier layout
+    as before; only adds thin boxes outside the main wall plane).
+  - Thin horizontal "spandrel belt" lines on front/back between floor bands.
+
+Interior body (bodyFX/bodyBX), partitions, furniture, and deferred glass pass
+were not modified by that change.
