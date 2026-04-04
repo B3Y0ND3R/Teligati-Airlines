@@ -1,9 +1,9 @@
 #version 330 core
 layout (location = 0) in vec3 aPos;
-layout (location = 2) in vec2 aTexCoords;   // vertex UV from sphereTexVAO
+layout (location = 2) in vec2 aTexCoords;  
 
-out vec3 SkyDir;   // 3-D direction for horizon fade
-out vec2 TexUV;    // pre-built vertex UV — no atan2 seam
+out vec3 SkyDir;   
+out vec2 TexUV;    
 
 uniform mat4 projection;
 uniform mat4 view;

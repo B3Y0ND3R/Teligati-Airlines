@@ -31,16 +31,16 @@ float fbm(vec3 p) {
 void main() {
     vec3 dir = normalize(TexCoords);
     
-    // Gradient from deep sky blue to horizon white
+
     vec3 skyColor = vec3(0.2, 0.5, 0.8);
     vec3 horizonColor = vec3(0.7, 0.8, 0.9);
     vec3 finalSky = mix(horizonColor, skyColor, max(dir.y, 0.0));
 
-    // Clouds drift based on the global wind system
+
     vec3 windOffset = windDir * time * windSpeed * 0.05;
     float cloudDensity = fbm(dir * 3.0 + windOffset);
     
-    // Mask clouds so they don't appear beneath the ground plane
+
     float cloudMask = smoothstep(-0.1, 0.2, dir.y);
     float clouds = smoothstep(0.4, 0.8, cloudDensity) * cloudMask;
 

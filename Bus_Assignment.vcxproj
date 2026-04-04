@@ -145,6 +145,8 @@
     <ClInclude Include="airport.h" />
     <ClInclude Include="basic_camera.h" />
     <ClInclude Include="shader.h" />
+    <ClInclude Include="birds.h" />
+    <ClInclude Include="humans.h" />
     <ClInclude Include="stb_image.h" />
   </ItemGroup>
   <ItemGroup>
@@ -160,6 +162,8 @@
     <ClCompile Include="..\..\..\opengl\glad.c" />
     <ClCompile Include="airplane.cpp" />
     <ClCompile Include="airport.cpp" />
+    <ClCompile Include="birds.cpp" />
+    <ClCompile Include="humans.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="stb_image.cpp" />
   </ItemGroup>

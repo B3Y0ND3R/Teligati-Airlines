@@ -1,6 +1,8 @@
 ﻿  glad.c
   airplane.cpp
   airport.cpp
+  birds.cpp
+  humans.cpp
   main.cpp
   stb_image.cpp
   Generating Code...

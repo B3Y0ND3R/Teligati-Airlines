@@ -4,10 +4,11 @@ out vec4 FragColor;
 in vec3 FragPos;
 in vec3 Normal;
 in vec2 TexCoords;
+in float waterAlphaMod;
 
 uniform vec3 viewPos;
 
-// texMode: 0 = no texture (plain color), 1 = simple texture, 2 = blended texture+color
+
 uniform int  texMode;
 uniform sampler2D texUnit;
 
@@ -60,20 +61,27 @@ uniform bool specularOn;
 uniform bool pointLightOn;
 uniform bool spotLightOn;
 
-// useObjectColor / objectColor kept for backward compat (unused in tex path)
+
 uniform bool useObjectColor;
 uniform vec3 objectColor;
 uniform float alpha;
 
-// Resolve the base colour/texture for this fragment
+uniform int  isWater;
+uniform int  isWaterStream;
+uniform int  isWaterfall;
+uniform int  isWaterSurface;
+uniform float time;
+
+uniform vec3 fountainCenter;
+uniform float basinRadius;
 vec3 resolveColor()
 {
     if (texMode == 1)
-        return vec3(texture(texUnit, TexCoords));                    // pure texture
+        return vec3(texture(texUnit, TexCoords));                   
     else if (texMode == 2)
-        return vec3(texture(texUnit, TexCoords)) * material.diffuse; // blended
+        return vec3(texture(texUnit, TexCoords)) * material.diffuse;
     else
-        return material.diffuse;                                      // plain colour
+        return material.diffuse;                                    
 }
 
 vec3 resolveAmbient()
@@ -86,7 +94,7 @@ vec3 resolveAmbient()
         return material.ambient;
 }
 
-// Light calculation helpers 
+
 vec3 CalcDirLight(vec3 normal, vec3 viewDir)
 {
     vec3 lightDir   = normalize(-dirLight.direction);
@@ -156,14 +164,19 @@ vec3 CalcSpotLight(vec3 normal, vec3 viewDir)
 
 void main()
 {
-    // Backward-compat: if useObjectColor, bypass all lighting (axes etc.)
+    if (isWaterSurface == 1) {
+        if (distance(FragPos.xz, fountainCenter.xz) > basinRadius) {
+            discard;
+        }
+    }
+
     if (useObjectColor)
     {
         FragColor = vec4(objectColor, alpha);
         return;
     }
 
-    // texMode 3 = emissive / unlit: texture shown at FULL brightness, no lighting
+
     if (texMode == 3)
     {
         FragColor = vec4(vec3(texture(texUnit, TexCoords)), alpha);
@@ -182,5 +195,22 @@ void main()
 
     result += material.emissive;
 
-    FragColor = vec4(result, alpha);
+    float finalAlpha = alpha * waterAlphaMod;
+
+    // Water-specific Fresnel + shimmer enhancement
+    if (isWater == 1 || isWaterStream == 1) {
+        float fresnel = pow(1.0 - max(dot(viewDir, norm), 0.0), 3.0);
+        vec3 reflTint = vec3(0.7, 0.85, 1.0);
+        result = mix(result, reflTint * 0.8, fresnel * 0.4);
+
+        vec3 lightDir = normalize(-dirLight.direction);
+        vec3 halfDir  = normalize(lightDir + viewDir);
+        float shimmer = pow(max(dot(norm, halfDir), 0.0), 256.0);
+        shimmer *= (0.85 + 0.15 * sin(time * 12.0 + FragPos.x * 8.0 + FragPos.z * 6.0));
+        result += vec3(1.0) * shimmer * 0.6;
+
+        finalAlpha = mix(finalAlpha, min(finalAlpha + 0.15, 1.0), fresnel);
+    }
+
+    FragColor = vec4(result, finalAlpha);
 }

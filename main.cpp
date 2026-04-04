@@ -8,6 +8,8 @@
 #include "basic_camera.h"
 #include "airplane.h"
 #include "airport.h"
+#include "birds.h"
+#include "humans.h"
 #include <iostream>
 #include <cmath>
 #include <vector>
@@ -17,21 +19,25 @@ using namespace std;
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
 void scroll_callback(GLFWwindow* window, double xoffset, double yoffset);
 void mouse_callback(GLFWwindow* window, double xpos, double ypos);
+void mouse_button_callback(GLFWwindow* window, int button, int action, int mods);
 void processInput(GLFWwindow* window);
 void drawAxes(Shader shaderProgram, glm::mat4 parentTrans);
 void printControls();
 
-const unsigned int SCR_WIDTH  = 1280;
-const unsigned int SCR_HEIGHT = 720;
+int SCR_WIDTH  = 1280;
+int SCR_HEIGHT = 720;
+bool isFullscreen   = false;
+bool f11WasPressed  = false;
+int  winX = 100, winY = 100;   
 
 glm::vec3 V = glm::vec3(0.0f, 1.0f, 0.0f);
-// Start outside the terminal front, eye-level, looking at it
+
 BasicCamera basic_camera(8.0f, 0.8f, 0.0f, 22.0f, 2.0f, 0.0f, V);
 
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
-// FPS mouse state
+
 float lastMouseX    = SCR_WIDTH  / 2.0f;
 float lastMouseY    = SCR_HEIGHT / 2.0f;
 bool  firstMouse    = true;
@@ -46,17 +52,81 @@ bool spotLightEnabled  = true;
 bool multiViewportMode = true;
 
 float verticalVelocity = 0.0f;
-float currentTurbineSpeed = 0.0f; // The actual speed with inertia
+float currentTurbineSpeed = 0.0f;
+
+// ── Sliding terminal doors ────────────────────────────────────────────────────
+float frontDoorSlide  = 0.0f;   // 0 = closed, 1 = fully open
+float backDoorSlide   = 0.0f;
+float frontDoorTarget = 0.0f;
+float backDoorTarget  = 0.0f;
+
+// ── Collision AABB ────────────────────────────────────────────────────────────
+struct ColAABB { glm::vec3 mn, mx; };
+static std::vector<ColAABB> g_colliders;
+
+static bool aabbHit(const ColAABB& b, glm::vec3 p, float r) {
+    return p.x > b.mn.x - r && p.x < b.mx.x + r &&
+           p.y > b.mn.y - r && p.y < b.mx.y + r &&
+           p.z > b.mn.z - r && p.z < b.mx.z + r;
+}
+
+static void resolveOne(const ColAABB& b, glm::vec3& newP, const glm::vec3& oldP, float r) {
+    if (!aabbHit(b, newP, r)) return;
+    glm::vec3 tx(newP.x, oldP.y, oldP.z);
+    glm::vec3 tz(oldP.x, oldP.y, newP.z);
+    glm::vec3 ty(oldP.x, newP.y, oldP.z);
+    glm::vec3 resolved = oldP;
+    if (!aabbHit(b, tx, r)) resolved.x = tx.x;
+    if (!aabbHit(b, tz, r)) resolved.z = tz.z;
+    if (!aabbHit(b, ty, r)) resolved.y = ty.y;
+    newP = resolved;
+}
+
+static glm::vec3 resolveColliders(glm::vec3 newP, glm::vec3 oldP, float r) {
+    for (const auto& b : g_colliders)
+        resolveOne(b, newP, oldP, r);
+
+    // ── Dynamic glass panel collision ─────────────────────────────────────────
+    // Building constants (must match airport.cpp)
+    const float fX = 12.5f, bkX = 40.5f, WT = 0.26f;
+    const float yDoor = -0.30f, yH0 = 0.72f, cz = 0.0f;
+    const float lW2f = 0.82f;
+    const float glassCY = (yDoor + yH0) * 0.5f;
+    const float glassHH = (yH0 - yDoor - 0.07f) * 0.5f;  // half-height
+
+    // Front door glass panels (collide only when not fully open)
+    if (frontDoorSlide < 0.85f) {
+        float gx = (fX - 0.03f) + (fX + WT * 0.5f - (fX - 0.03f)) * frontDoorSlide;
+        for (int lf : {-1, 1}) {
+            float gz = cz + lf * (lW2f * 0.5f + 0.05f + lW2f * frontDoorSlide);
+            ColAABB gb = {{gx - 0.025f, glassCY - glassHH, gz - lW2f * 0.5f},
+                          {gx + 0.025f, glassCY + glassHH, gz + lW2f * 0.5f}};
+            resolveOne(gb, newP, oldP, r);
+        }
+    }
+    // Back door glass panels
+    if (backDoorSlide < 0.85f) {
+        float gx = (bkX + 0.03f) + (bkX - WT * 0.5f - (bkX + 0.03f)) * backDoorSlide;
+        for (int lf : {-1, 1}) {
+            float gz = cz + lf * (lW2f * 0.5f + 0.05f + lW2f * backDoorSlide);
+            ColAABB gb = {{gx - 0.025f, glassCY - glassHH, gz - lW2f * 0.5f},
+                          {gx + 0.025f, glassCY + glassHH, gz + lW2f * 0.5f}};
+            resolveOne(gb, newP, oldP, r);
+        }
+    }
+
+    return newP;
+}
 
 
-static const float THRUST_ACC = 2.2f;   // Slower, heavier acceleration
-static const float V_ROTATE = 3.8f;   // Higher speed needed to lift nose
-static const float PITCH_RATE = 0.0f;   // Enables the nose-up "tilt"
-static const float MAX_PITCH = 10.0f;  // Realistic climb angle
+static const float THRUST_ACC = 2.2f;   
+static const float V_ROTATE = 3.8f;   
+static const float PITCH_RATE = 0.0f;   
+static const float MAX_PITCH = 10.0f;  
 
-// Texture mode: 0=no texture, 1=simple texture, 2=blended texture+color
+
 int  texMode = 2;
-// Shading mode: false = Phong (per-fragment), true = Gouraud (per-vertex)
+
 bool useGouraud = false;
 
 unsigned int texRunway = 0;
@@ -70,9 +140,9 @@ unsigned int texConcrete = 0;
 unsigned int texHeli     = 0;
 unsigned int texFuselage = 0;
 unsigned int texBulbGlass = 0;
-unsigned int texPendantCanopy = 0;   // CC0 painted plaster — ceiling rose (Poly Haven)
-unsigned int texPendantCord = 0;     // CC0 fabric — cord wrap (Poly Haven)
-unsigned int texPendantSocket = 0;   // CC0 brushed metal plate — socket (Poly Haven)
+unsigned int texPendantCanopy = 0;   
+unsigned int texPendantCord = 0;     
+unsigned int texPendantSocket = 0;   
 unsigned int texSphere = 0;
 unsigned int texCone = 0;
 unsigned int texSky = 0;
@@ -80,21 +150,30 @@ unsigned int texCorrugatedTank = 0;
 unsigned int texEarthGlobe     = 0;
 unsigned int texRadarDome      = 0;
 unsigned int texTrafficCone    = 0;
-unsigned int texWcWall         = 0;  // wc_wall.jpg — Poly Haven marble_01 (light veined marble)
-unsigned int texWcFloor        = 0;  // wc_floor.jpg
-unsigned int texDoor           = 0;  // door.jpg — Poly Haven wood_floor
-unsigned int texWcPorcelain    = 0;  // wc_porcelain.jpg — same marble_01, cool-tinted in shader
-unsigned int texWcSeat         = 0;  // wc_seat.jpg — Poly Haven leather_white
-unsigned int texWcChrome       = 0;  // wc_chrome.jpg — Poly Haven metal_plate
-unsigned int texWcSignMen      = 0;  // men.jpg
-unsigned int texWcSignWomen    = 0;  // women.jpg
-unsigned int texBasin          = 0;  // basin.jpg
+unsigned int texWcWall         = 0;  
+unsigned int texWcFloor        = 0;  
+unsigned int texDoor           = 0;  
+unsigned int texWcPorcelain    = 0;  
+unsigned int texWcSeat         = 0;  
+unsigned int texWcChrome       = 0;  
+unsigned int texWcSignMen      = 0;  
+unsigned int texWcSignWomen    = 0;  
+unsigned int texBasin          = 0;  
 unsigned int texA          = 0;
-// Texture shader
+unsigned int texDex        = 0;
+unsigned int texBirdFeather = 0;
+unsigned int texFountainWater = 0;
+unsigned int texHumanSkin = 0;
+unsigned int texHumanFace = 0;
+unsigned int texHumanMouth = 0;
+unsigned int texHumanFabric = 0;
+unsigned int texHumanHair = 0;
+unsigned int texHumanHead = 0;
+
 Shader* texShader = nullptr;
 
 
-// globalWindDir, globalWindSpeed, windTimer defined in airplane.cpp (see airplane.h for externs)
+
 
 void drawAxes(Shader shaderProgram, glm::mat4 parentTrans){
     shaderProgram.use();
@@ -118,6 +197,7 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_SAMPLES, 4);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
 #ifdef __APPLE__
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
@@ -135,12 +215,13 @@ int main() {
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetScrollCallback(window, scroll_callback);
     glfwSetCursorPosCallback(window, mouse_callback);
+    glfwSetMouseButtonCallback(window, mouse_button_callback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
-    // Tune camera for FPS navigation
+    
     basic_camera.MovementSpeed    = 6.0f;
     basic_camera.MouseSensitivity = 0.10f;
-    basic_camera.Zoom             = 55.0f;  // narrower FOV = more realistic perspective
+    basic_camera.Zoom             = 55.0f;  
 
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         cout << "Failed to initialize GLAD\n";
@@ -161,24 +242,24 @@ int main() {
     createCylinder(0.5f, 1.0f, 64);
     createTriPrism();
     createHalfSphere(0.5f, 64, 32);
-    // Texture geometry
+  
     createCubeTex();
     createFlatQuad();
     createCylinderTex(0.5f, 1.0f, 64);
     createSphereTex(0.5f, 64, 32);
     createConeTex(0.5f, 1.0f, 64);
 
-    // Load textures — put your image files in the project folder
+    
     texRunway   = loadTexture("run.jpg");
-    texWall     = loadTexture("wall.jpg");       // red brick
-    texWall2    = loadTexture("wall_2.jpg");     // white brick
-    texFloor    = loadTexture("floor_tiles.jpg");// floor tiles (interior floors)
-    texCeil     = loadTexture("ceil.jpg");       // ceiling
-    texMarble   = loadTexture("floor.jpg");      // white marble (spandrel accents)
-    texGrass    = loadTexture("grass.jpg");      // grass ground
-        texConcrete = loadTexture("concrete.jpg");   // concrete ground / apron
-        texHeli     = loadTexture("heli.jpg");       // helipad surface marking
-        // Clamp helipad texture so it maps exactly once with no edge bleed or repeat
+    texWall     = loadTexture("wall.jpg");       
+    texWall2    = loadTexture("wall_2.jpg");     
+    texFloor    = loadTexture("floor_tiles.jpg");
+    texCeil     = loadTexture("ceil.jpg");       
+    texMarble   = loadTexture("floor.jpg");      
+    texGrass    = loadTexture("grass.jpg");      
+        texConcrete = loadTexture("concrete.jpg");   
+        texHeli     = loadTexture("heli.jpg");       
+       
         if (texHeli != 0u) {
             glBindTexture(GL_TEXTURE_2D, texHeli);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -186,18 +267,18 @@ int main() {
             glBindTexture(GL_TEXTURE_2D, 0);
         }
     texFuselage = loadTexture("metal.jpg");
-    texBulbGlass = loadTexture("bulb_glass.png");  // dedicated frosted lamp globe (not sphere.jpg)
+    texBulbGlass = loadTexture("bulb_glass.png");  
     texPendantCanopy = loadTexture("pendant_canopy.jpg");
     texPendantCord   = loadTexture("pendant_cord.jpg");
     texPendantSocket = loadTexture("pendant_socket.jpg");
     texSphere   = loadTexture("sphere.jpg");
     texCone     = loadTexture("cone.jpg");
     texSky      = loadTexture("sky.jpg");
-    // New contextual textured objects (new image files, none reused from above)
-    texCorrugatedTank = loadTexture("corrugated_tank.jpg");  // corrugated iron  → fuel tank cylinders
-    texEarthGlobe     = loadTexture("earth_globe.jpg");      // NASA earth map   → globe sculpture sphere
-    texRadarDome      = loadTexture("radar_dome.jpg");       // white painted     → control-tower radome sphere
-    texTrafficCone    = loadTexture("traffic_cone.jpg");     // orange/rust       → runway traffic cone objects
+   
+    texCorrugatedTank = loadTexture("corrugated_tank.jpg");  
+    texEarthGlobe     = loadTexture("earth_globe.jpg");      
+    texRadarDome      = loadTexture("radar_dome.jpg");       
+    texTrafficCone    = loadTexture("traffic_cone.jpg");   
     texWcWall      = loadTexture("wc_wall.jpg");
     texWcFloor     = loadTexture("wc_floor.jpg");
     texDoor        = loadTexture("door.jpg");
@@ -208,6 +289,15 @@ int main() {
     texWcSignMen   = loadTexture("men.jpg");
     texWcSignWomen = loadTexture("women.jpg");
     texA=loadTexture("washroom.jpg");
+    texDex = loadTexture("dex.jpg");
+    texBirdFeather = loadTexture("bird_body.jpg");
+    texFountainWater = loadTexture("fountain_water.png");
+    texHumanSkin  = loadTexture("human_skin.png");
+    texHumanFace  = loadTexture("human_face.png");
+    texHumanMouth = loadTexture("human_mouth.png");
+    texHumanFabric = loadTexture("human_fabric.png");
+    texHumanHair = loadTexture("human_hair.png");
+    texHumanHead = loadTexture("human_head.png");
     for (unsigned int tid : {texWcSignMen, texWcSignWomen}) {
         if (tid != 0u) {
             glBindTexture(GL_TEXTURE_2D, tid);
@@ -216,12 +306,45 @@ int main() {
             glBindTexture(GL_TEXTURE_2D, 0);
         }
     }
-    // GL_REPEAT in U for seamless horizontal scroll; clamp V so zenith never mirrors
+    
     if (texSky != 0u) {
         glBindTexture(GL_TEXTURE_2D, texSky);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glBindTexture(GL_TEXTURE_2D, 0);
+    }
+
+
+    initFlags(40.5f, -0.5f, 0.0f);
+    initBirds();
+    initHumans();
+
+    // ── Build collision boxes for terminal building walls ─────────────────────
+    {
+        const float fX = 12.5f, bkX = 40.5f, WT = 0.26f;
+        const float yB = -0.6f, yT = 5.5f;       // vertical extents (slightly padded)
+        const float dH = 0.90f;                    // doorHalf in Z
+        const float yDoor = -0.30f, yH0 = 0.72f;  // door opening vertical range
+        const float cz = 0.0f, hW = 15.2f;        // half wall width (slightly padded)
+        const float r  = 0.05f;                    // thin padding around wall
+        // Front wall – left of door opening
+        g_colliders.push_back({{fX-r, yB, cz-hW}, {fX+WT+r, yT, cz-dH}});
+        // Front wall – right of door opening
+        g_colliders.push_back({{fX-r, yB, cz+dH}, {fX+WT+r, yT, cz+hW}});
+        // Front wall – above door opening
+        g_colliders.push_back({{fX-r, yH0, cz-dH}, {fX+WT+r, yT, cz+dH}});
+        // Back wall – left of door opening
+        g_colliders.push_back({{bkX-WT-r, yB, cz-hW}, {bkX+r, yT, cz-dH}});
+        // Back wall – right of door opening
+        g_colliders.push_back({{bkX-WT-r, yB, cz+dH}, {bkX+r, yT, cz+hW}});
+        // Back wall – above door opening
+        g_colliders.push_back({{bkX-WT-r, yH0, cz-dH}, {bkX+r, yT, cz+dH}});
+        // Side wall – left (negative Z)
+        g_colliders.push_back({{fX-r, yB, cz-hW}, {bkX+r, yT, cz-hW+WT+r}});
+        // Side wall – right (positive Z)
+        g_colliders.push_back({{fX-r, yB, cz+hW-WT-r}, {bkX+r, yT, cz+hW}});
+        // Ground slab (can't go through floor)
+        g_colliders.push_back({{-100.0f, yB, -100.0f}, {200.0f, -0.45f, 100.0f}});
     }
 
     while (!glfwWindowShouldClose(window)) {
@@ -232,31 +355,39 @@ int main() {
         if (deltaTime > 0.05f) deltaTime = 0.05f;
 
         processInput(window);
+        updateHumans(deltaTime, basic_camera.eye);
 
-        // ── TURBINE ─────────────────────────────────────────────────────────
+        // ── Animate sliding doors ─────────────────────────────────────────────
+        {
+            const float spd = 2.5f;
+            float dt = glm::clamp(spd * deltaTime, 0.0f, 1.0f);
+            frontDoorSlide += (frontDoorTarget - frontDoorSlide) * dt;
+            backDoorSlide  += (backDoorTarget  - backDoorSlide)  * dt;
+        }
+
+        //turbine
         //if (fanOn || engineAutoOn) {
         //    float rpm = fanOn ? 250.0f : (200.0f + planeSpeed * 25.0f);
         //    turbineRot += rpm * deltaTime;
         //    if (turbineRot >= 360.0f) turbineRot -= 360.0f;
         //}
 
-        // ── TURBINE WITH INERTIA ───────────────────────────────────────────────────
-// ── TURBINE WITH REALISTIC INERTIA ──────────────────────────────────────────
+
         float targetTurbineSpeed = 0.0f;
 
         if (fanOn || takeoffMode) {
-            targetTurbineSpeed = 450.0f; // Takeoff power
+            targetTurbineSpeed = 450.0f; 
         }
         else if (landingMode) {
-            targetTurbineSpeed = 80.0f;  // Idle power (engine stays on during descent)
+            targetTurbineSpeed = 80.0f;  
         }
         else {
-            targetTurbineSpeed = 0.0f;   // Fully off
+            targetTurbineSpeed = 0.0f;  
         }
 
-        // Spooling Physics: Engines take time to react
-        float spoolUpRate = 35.0f;  // Slower spool up
-        float spoolDownRate = 12.0f;  // Much slower spool down (Inertia!)
+  
+        float spoolUpRate = 35.0f;  
+        float spoolDownRate = 12.0f;  
 
         if (currentTurbineSpeed < targetTurbineSpeed) {
             currentTurbineSpeed += spoolUpRate * deltaTime;
@@ -269,17 +400,16 @@ int main() {
 
         turbineRot += currentTurbineSpeed * deltaTime;
         if (turbineRot >= 360.0f) turbineRot -= 360.0f;
-        // ── AIRCRAFT PHYSICS ─────────────────────────────────────────────────
-        // Constants
-        //static const float THRUST_ACC  = 2.5f;   // net thrust accel (units/s²)
-        static const float DRAG_K      = 0.04f;   // drag decel = DRAG_K * v²
-        static const float LIFT_K      = 0.035f;  // lift = LIFT_K * v²
-        static const float WEIGHT_NORM = 1.0f;    // normalised weight
-        //static const float V_ROTATE    = 3.5f;    // rotation speed (nose-up begins)
-        //static const float PITCH_RATE  = 0.0f;   // deg/s pitch rate
-        //static const float MAX_PITCH   = 12.0f;   // max nose-up pitch (deg)
-        static const float BRAKE_ACC   = 0.5f;    // braking decel (units/s²)
-        static const float SINK_RATE   = 2.0f;    // descent speed (units/s)
+
+        //static const float THRUST_ACC  = 2.5f;   
+        static const float DRAG_K      = 0.04f;   
+        static const float LIFT_K      = 0.035f;  
+        static const float WEIGHT_NORM = 1.0f;    
+        //static const float V_ROTATE    = 3.5f;    
+        //static const float PITCH_RATE  = 0.0f;  
+        //static const float MAX_PITCH   = 12.0f;   
+        static const float BRAKE_ACC   = 0.5f;    
+        static const float SINK_RATE   = 2.0f;   
 
         float rad  = glm::radians(planeYaw);
         float dirX = sinf(rad);
@@ -287,21 +417,21 @@ int main() {
 
         if (takeoffMode) {
             engineAutoOn = true;
-            // Net acceleration: thrust minus aerodynamic drag
+
             float drag = DRAG_K * planeSpeed * planeSpeed;
             planeSpeed += (THRUST_ACC - drag) * deltaTime;
             if (planeSpeed < 0.0f) planeSpeed = 0.0f;
 
-            // Drive plane forward automatically
+
             planeX += dirX * planeSpeed * deltaTime;
             planeZ += dirZ * planeSpeed * deltaTime;
 
-            // Rotation (VR): pitch nose up once past rotation speed
+
             if (planeSpeed >= V_ROTATE)
                 planePitchExtra += PITCH_RATE * deltaTime;
             planePitchExtra = glm::clamp(planePitchExtra, 0.0f, MAX_PITCH);
 
-            // Liftoff: when lift equals weight
+
             float lift = LIFT_K * planeSpeed * planeSpeed;
             if (!planeAirborne && lift >= WEIGHT_NORM)
                 planeAirborne = true;
@@ -314,87 +444,57 @@ int main() {
             }
         }
 
-        //if (landingMode) {
-        //    // Decelerate with brakes
-        //    planeSpeed -= BRAKE_ACC * deltaTime;
-        //    if (planeSpeed < 0.0f) planeSpeed = 0.0f;
-
-        //    // Keep moving in current direction
-        //    planeX += dirX * planeSpeed * deltaTime;
-        //    planeZ += dirZ * planeSpeed * deltaTime;
-
-        //    // Nose down and descend
-        //    planePitchExtra -= PITCH_RATE * deltaTime;
-        //    planePitchExtra = glm::max(planePitchExtra, 0.0f);
-
-        //    if (planeY > 0.0f) {
-        //        planeY -= SINK_RATE * deltaTime;
-        //        if (planeY < 0.0f) planeY = 0.0f;
-        //    }
-        //    if (planeY <= 0.0f) {
-        //        planeAirborne = false;
-        //        // Extra ground braking after touchdown
-        //        planeSpeed -= BRAKE_ACC * 1.5f * deltaTime;
-        //        if (planeSpeed < 0.0f) planeSpeed = 0.0f;
-        //    }
-        //    if (planeY <= 0.0f && planePitchExtra <= 0.0f && planeSpeed <= 0.0f) {
-        //        landingMode   = false;
-        //        engineAutoOn  = false;
-        //    }
-        //}
 
         if (landingMode) {
-            // 1. ENGINE IDLE: Keep engines on low power during descent
+
             engineAutoOn = true;
 
-            // 2. FORWARD INERTIA (The Runway Roll)
-            // Air drag resists more at high speeds. Wheel friction is much lower than 3.5.
-            float drag = 0.025f * planeSpeed * planeSpeed;
-            float friction = planeAirborne ? 0.15f : 0.7f; // Low friction allows for long rollout
 
-            // Decelerate based on physical resistance, not a hard-coded stop
+            float drag = 0.025f * planeSpeed * planeSpeed;
+            float friction = planeAirborne ? 0.15f : 0.7f; 
+
+
             planeSpeed -= (drag + friction) * deltaTime;
             if (planeSpeed < 0) planeSpeed = 0;
 
-            // Crucial: Plane must keep moving forward based on its speed
+
             planeX += dirX * planeSpeed * deltaTime;
             planeZ += dirZ * planeSpeed * deltaTime;
 
-            // 3. GLIDE SLOPE (Diagonal Physics)
+ 
             float lift = 0.038f * planeSpeed * planeSpeed;
             float weight = 1.0f;
 
-            // Net force (Lift - Weight) determines if we sink or float
+   
             float verticalAccel = (lift - weight) * 1.5f;
             verticalVelocity += verticalAccel * deltaTime;
 
-            // Cap the descent rate to keep the angle diagonal/shallow
+     
             if (verticalVelocity < -1.8f) verticalVelocity = -1.8f;
 
             planeY += verticalVelocity * deltaTime;
 
-            // 4. TOUCHDOWN & ROLLOUT
+ 
             if (planeY <= 0.0f) {
                 planeY = 0.0f;
                 verticalVelocity = 0.0f;
 
                 if (planeAirborne) {
-                    planeAirborne = false; // Transition from air to ground
+                    planeAirborne = false; 
                 }
 
-                // Gently bring the nose down
+ 
                 planePitchExtra -= 4.0f * deltaTime;
                 if (planePitchExtra < 0) planePitchExtra = 0;
             }
 
-            // 5. STOPPING CONDITION
-            // Only end the simulation when the plane has actually run out of momentum
+
             if (!planeAirborne && planeSpeed < 0.1f) {
                 landingMode = false;
                 engineAutoOn = false;
             }
         }
-        // Manual movement when parked (no physics mode active)
+ 
         if (!takeoffMode && !landingMode) {
             float moveSpeed = 3.0f;
             if (glfwGetKey(window, GLFW_KEY_UP)   == GLFW_PRESS)
@@ -403,20 +503,22 @@ int main() {
                 { planeX -= dirX * moveSpeed * deltaTime; planeZ -= dirZ * moveSpeed * deltaTime; }
         }
 
-        // Steering (always active)
+
         float turnSpeed = 60.0f;
         if (glfwGetKey(window, GLFW_KEY_LEFT)  == GLFW_PRESS) planeYaw += turnSpeed * deltaTime;
         if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) planeYaw -= turnSpeed * deltaTime;
 
-        // Advance wind timer for sky shader
+
         windTimer += deltaTime;
 
-        // Windsock physics — uses globalWindSpeed / globalWindDir
+
         updateWindsock(deltaTime);
-        // Lift elevator animation
+
+        updateFlags(deltaTime);
+
         updateLift(deltaTime);
 
-        // Gear retracts after airborne, extends before touchdown
+
         if (planeAirborne && gearAngle < 80.0f) {
             gearAngle += 120.0f * deltaTime;
             if (gearAngle > 80.0f) gearAngle = 80.0f;
@@ -429,10 +531,11 @@ int main() {
         if (doorOpen  && doorAngle   < 90.0f) doorAngle   += 120.0f * deltaTime;
         if (!doorOpen && doorAngle   > 0.0f)  doorAngle   -= 120.0f * deltaTime;
         doorAngle = glm::clamp(doorAngle, 0.0f, 90.0f);
+        glfwGetFramebufferSize(window, &SCR_WIDTH, &SCR_HEIGHT);
         int halfW = SCR_WIDTH / 2;
         int halfH = SCR_HEIGHT / 2;
 
-        // ── Shared Helpers & Shader Selection ─────────────────────────────
+
         const glm::vec3 aptCenter(26.5f, 2.0f, 0.0f);
 
         auto makePerspective = [&]() -> glm::mat4 {
@@ -484,7 +587,7 @@ int main() {
                 s.setFloat(b+".linear",    0.12f);
                 s.setFloat(b+".quadratic", 0.06f);
                 bool inTerminal = (i < NR_TERMINAL_INTERIOR_POINT_LIGHTS);
-                s.setVec3(b+".ambient",   inTerminal ? glm::vec3(0.04f) : glm::vec3(0.08f));
+                s.setVec2("texScale", glm::vec2(1.0f));
                 s.setVec3(b+".diffuse",   inTerminal ? glm::vec3(0.38f) : glm::vec3(0.65f));
                 s.setVec3(b+".specular",  inTerminal ? glm::vec3(0.35f) : glm::vec3(0.75f));
             }
@@ -504,6 +607,19 @@ int main() {
         Shader& activeShader = useGouraud ? gouraudShaderObj
                                           : (texMode > 0 ? texShaderObj : ourShader);
 
+        // Birds always use the textured Phong shader when a feather map exists (ourShader has no sampler;
+        // Gouraud path also skipped so lighting + texture match the rest of textured objects).
+        auto drawBirdsPass = [&](glm::mat4 const& proj, glm::mat4 const& v, glm::vec3 const& eye, bool enableSpot) {
+            if (texBirdFeather != 0u) {
+                applyLighting(texShaderObj, proj, v, eye, enableSpot);
+                texShaderObj.setBool("useObjectColor", false);
+                texShaderObj.setFloat("alpha", 1.0f);
+                drawBirds(texShaderObj, proj, v, aptCenter, texBirdFeather);
+            } else {
+                drawBirds(activeShader, proj, v, aptCenter, 0u);
+            }
+        };
+
         glClearColor(0.2f, 0.3f, 0.3f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -515,7 +631,7 @@ int main() {
 
             float n      = 0.1f;
             float f      = 100.0f;
-            float aspect = (float)SCR_WIDTH / (float)SCR_HEIGHT;
+            float aspect = (SCR_HEIGHT > 0) ? (float)SCR_WIDTH / (float)SCR_HEIGHT : 16.0f/9.0f;
             float fovy   = glm::radians(basic_camera.Zoom);
             float tt     = n * tan(fovy / 2.0f);
             float b      = -tt;
@@ -531,7 +647,7 @@ int main() {
             persP[2][3] = -1.0f;
             persP[3][2] = -(2.0f * f * n) / (f - n);
 
-            // Sky dome (FPS view): depth at max (xyww), needs LEQUAL to pass
+            //sky dome 
             glDepthFunc(GL_LEQUAL);
             glDepthMask(GL_FALSE);
             skyShader.use();
@@ -558,23 +674,25 @@ int main() {
                     applyLighting(activeShader, persP, view, basic_camera.eye, spotLightEnabled);
                 }
 
-                // Draw Ground
+
                 drawCubeTextured(activeShader, glm::mat4(1.0f),
                                  0.0f, -0.6f, 0.0f, 0, 0, 0,
                                  400.0f, 0.2f, 400.0f,
                                  texGrass, glm::vec3(0.25f, 0.65f, 0.20f), 2, 4.0f,
                                  glm::vec2(80.0f, 80.0f));
 
-                // Draw Scene
+
                 drawAirport(activeShader);
                 drawPlane(activeShader);
                 drawWindsock(activeShader);
+                drawFlags(activeShader);
+                drawBirdsPass(persP, view, basic_camera.eye, spotLightEnabled);
             } else {
                 glm::mat4 fixedProj = makePerspective();
 
-                // Draw sky dome then scene for one panel
+
                 auto drawPanel = [&](glm::mat4 proj, glm::mat4 v, glm::vec3 eye) {
-                    // Sky Dome
+                    //sky dome
                     glDepthFunc(GL_LEQUAL);
                     glDepthMask(GL_FALSE);
                     skyShader.use();
@@ -591,7 +709,7 @@ int main() {
                     glDepthMask(GL_TRUE);
                     glDepthFunc(GL_LESS);
 
-                    // Scene Rendering
+
                     if (texMode > 0) {
                         activeShader.setVec2("texScale", glm::vec2(1.0f));
                         activeShader.setInt("texMode", texMode);
@@ -607,21 +725,23 @@ int main() {
                     drawAirport(activeShader);
                     drawPlane(activeShader);
                     drawWindsock(activeShader);
+                    drawFlags(activeShader);
+                    drawBirdsPass(proj, v, eye, false);
                 };
 
-            // ── Panel 1 (top-left): Isometric view of full airport ──────────
+
             glViewport(0, halfH, halfW, halfH);
             glm::vec3 isoEye(55.0f, 35.0f, 35.0f);
             glm::mat4 isoView = glm::lookAt(isoEye, aptCenter, glm::vec3(0,1,0));
             drawPanel(fixedProj, isoView, isoEye);
 
-            // ── Panel 2 (top-right): Top-down view over airport ─────────────
+
             glViewport(halfW, halfH, halfW, halfH);
             glm::vec3 topEye(26.5f, 60.0f, 0.001f);
             glm::mat4 topView = glm::lookAt(topEye, aptCenter, glm::vec3(0,0,-1));
             drawPanel(fixedProj, topView, topEye);
 
-            // ── Panel 3 (bottom-left): Airside front view ────────────────────
+
             glViewport(0, 0, halfW, halfH);
             glm::vec3 frontEye(-8.0f, 8.0f, 0.0f);
             glm::mat4 frontView = glm::lookAt(frontEye, glm::vec3(18.0f, 3.0f, 0.0f), glm::vec3(0,1,0));
@@ -687,19 +807,39 @@ int main() {
 
 void processInput(GLFWwindow* window){
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) glfwSetWindowShouldClose(window, true);
-    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) basic_camera.MoveForward(deltaTime);
-    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) basic_camera.MoveBackward(deltaTime);
-    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) basic_camera.MoveLeft(deltaTime);
-    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) basic_camera.MoveRight(deltaTime);
-    if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) basic_camera.MoveUp(deltaTime);
-    if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) basic_camera.MoveDown(deltaTime);
+
+
+    bool f11Now = (glfwGetKey(window, GLFW_KEY_F11) == GLFW_PRESS);
+    if (f11Now && !f11WasPressed) {
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        if (!isFullscreen) {
+            glfwGetWindowPos(window, &winX, &winY);  
+            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+        } else {
+            glfwSetWindowMonitor(window, nullptr, winX, winY, 1280, 720, 0);
+        }
+        isFullscreen = !isFullscreen;
+    }
+    f11WasPressed = f11Now;
+    {
+        const float CAM_R = 0.30f;
+        glm::vec3 oldEye = basic_camera.eye;
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS) basic_camera.MoveForward(deltaTime);
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) basic_camera.MoveBackward(deltaTime);
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) basic_camera.MoveLeft(deltaTime);
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) basic_camera.MoveRight(deltaTime);
+        if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS) basic_camera.MoveUp(deltaTime);
+        if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS) basic_camera.MoveDown(deltaTime);
+        basic_camera.eye = resolveColliders(basic_camera.eye, oldEye, CAM_R);
+    }
     float rot = basic_camera.RotationSpeed * deltaTime;
     if (glfwGetKey(window, GLFW_KEY_X) == GLFW_PRESS) basic_camera.AddPitch(rot);
     if (glfwGetKey(window, GLFW_KEY_Y) == GLFW_PRESS) basic_camera.AddYaw(rot);
     if (glfwGetKey(window, GLFW_KEY_Z) == GLFW_PRESS) basic_camera.AddRoll(rot);
     if (glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS) basic_camera.OrbitAroundLookAt(deltaTime);
     if (glfwGetKey(window, GLFW_KEY_B) == GLFW_PRESS){
-        // Reset to a good exterior view of the terminal
+
         basic_camera.eye    = glm::vec3(8.0f, 0.8f, 0.0f);
         basic_camera.lookAt = glm::vec3(22.0f, 2.0f, 0.0f);
         basic_camera.Yaw    = -10.0f;
@@ -714,7 +854,10 @@ void processInput(GLFWwindow* window){
     bool lNow = glfwGetKey(window, GLFW_KEY_L) == GLFW_PRESS;
     bool tNow = glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS;
     bool nNow = glfwGetKey(window, GLFW_KEY_N) == GLFW_PRESS;
-    if (gNow && !gPrev) fanOn = !fanOn;
+    if (gNow && !gPrev) {
+        fanOn = !fanOn;
+        toggleHumansStandUp();
+    }
     if (lNow && !lPrev) lightsOn = !lightsOn;
     if (tNow && !tPrev){ takeoffMode = true;  landingMode = false; }
     if (nNow && !nPrev){ landingMode = true;  takeoffMode = false; }
@@ -786,7 +929,7 @@ void processInput(GLFWwindow* window){
     }
     mPrev = mNow;
 
-    // C — toggle mouse cursor capture (useful for multi-monitor / windowed mode)
+
     static bool cPrev = false;
     bool cNow = glfwGetKey(window, GLFW_KEY_C) == GLFW_PRESS;
     if (cNow && !cPrev) {
@@ -797,7 +940,7 @@ void processInput(GLFWwindow* window){
     }
     cPrev = cNow;
 
-    // Wind speed: hold Left Ctrl to increase, hold Left Shift to decrease
+
     bool ctrlHeld  = glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS;
     bool shiftHeld = glfwGetKey(window, GLFW_KEY_LEFT_SHIFT)   == GLFW_PRESS;
     static float windPrintTimer = 0.0f;
@@ -807,7 +950,7 @@ void processInput(GLFWwindow* window){
         if (shiftHeld) globalWindSpeed -= 5.0f * deltaTime;
         globalWindSpeed = glm::clamp(globalWindSpeed, 0.0f, 20.0f);
         windPrintTimer += deltaTime;
-        if (windPrintTimer > 0.15f) {   // print ~6 times/sec while held
+        if (windPrintTimer > 0.15f) {  
             cout << "Wind speed: " << globalWindSpeed << " m/s\n";
             windPrintTimer = 0.0f;
         }
@@ -815,7 +958,7 @@ void processInput(GLFWwindow* window){
         windPrintTimer = 0.0f;
     }
 
-    // V key: cycle through all 4 texture modes
+
     static bool vPrev = false;
     bool vNow = glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS;
     if (vNow && !vPrev) {
@@ -830,7 +973,7 @@ void processInput(GLFWwindow* window){
     }
     vPrev = vNow;
 
-    // H key: toggle Phong (colour on fragment) ↔ Gouraud (colour on vertex)
+
     static bool hPrev = false;
     bool hNow = glfwGetKey(window, GLFW_KEY_H) == GLFW_PRESS;
     if (hNow && !hPrev) {
@@ -839,7 +982,7 @@ void processInput(GLFWwindow* window){
     }
     hPrev = hNow;
 
-    // J / K — control tower lift (J = go to ground floor, K = go to cab floor)
+
     static bool jPrev = false, kPrev = false;
     bool jNow = glfwGetKey(window, GLFW_KEY_J) == GLFW_PRESS;
     bool kNow = glfwGetKey(window, GLFW_KEY_K) == GLFW_PRESS;
@@ -864,7 +1007,7 @@ void printControls(){
     cout << "DOWN Arrow  : Move Plane Backward\n";
     cout << "LEFT Arrow  : Rotate Plane Left\n";
     cout << "RIGHT Arrow : Rotate Plane Right\n";
-    cout << "G  : Toggle Engine/Fan\n";
+    cout << "G  : Toggle Engine/Fan & Humans Stand Up/Sit Down\n";
     cout << "L  : Toggle Lights\n";
     cout << "T  : Takeoff Mode\n";
     cout << "N  : Landing Mode\n";
@@ -898,8 +1041,74 @@ void mouse_callback(GLFWwindow* window, double xpos, double ypos){
         return;
     }
     float xoffset =  static_cast<float>(xpos) - lastMouseX;
-    float yoffset =  lastMouseY - static_cast<float>(ypos); // y inverted
+    float yoffset =  lastMouseY - static_cast<float>(ypos);
     lastMouseX = static_cast<float>(xpos);
     lastMouseY = static_cast<float>(ypos);
     basic_camera.ProcessMouseMovement(xoffset, yoffset);
+}
+
+// ── Ray-AABB slab test ────────────────────────────────────────────────────────
+static bool rayHitsBox(glm::vec3 ro, glm::vec3 rd, glm::vec3 mn, glm::vec3 mx, float maxDist)
+{
+    float tmin = 0.0f, tmax = maxDist;
+    for (int i = 0; i < 3; ++i) {
+        if (fabsf(rd[i]) < 1e-6f) {
+            if (ro[i] < mn[i] || ro[i] > mx[i]) return false;
+        } else {
+            float t1 = (mn[i] - ro[i]) / rd[i];
+            float t2 = (mx[i] - ro[i]) / rd[i];
+            if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; }
+            tmin = t1 > tmin ? t1 : tmin;
+            tmax = t2 < tmax ? t2 : tmax;
+            if (tmax < tmin) return false;
+        }
+    }
+    return tmin < tmax;
+}
+
+void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
+{
+    if (button != GLFW_MOUSE_BUTTON_LEFT || action != GLFW_PRESS) return;
+
+    // Build ray from camera front (works in both cursor modes)
+    glm::vec3 ro = basic_camera.eye;
+    glm::vec3 rd = glm::normalize(basic_camera.Front);
+
+    // When cursor is free use mouse position; when captured use screen centre
+    if (!cursorCaptured) {
+        double mx, my;
+        glfwGetCursorPos(window, &mx, &my);
+        float ndcX =  (2.0f * (float)mx / SCR_WIDTH)  - 1.0f;
+        float ndcY = -(2.0f * (float)my / SCR_HEIGHT) + 1.0f;
+        float fovY  = glm::radians(basic_camera.Zoom);
+        float aspect = (float)SCR_WIDTH / (float)SCR_HEIGHT;
+        float tanH = tanf(fovY * 0.5f);
+        glm::vec3 right = basic_camera.Right;
+        glm::vec3 up    = basic_camera.Up;
+        glm::vec3 fwd   = basic_camera.Front;
+        rd = glm::normalize(fwd + right * (ndcX * tanH * aspect) + up * (ndcY * tanH));
+    }
+
+    const float INTERACT_DIST = 8.0f;
+    // Terminal building constants (must match airport.cpp)
+    const float fX  = 12.5f, bkX = 40.5f, WT = 0.26f;
+    const float yDoor = -0.30f, yH0 = 0.72f;
+    const float cz = 0.0f, dHalf = 0.90f;
+
+    // Front door AABB (glass panels zone, slightly padded)
+    if (rayHitsBox(ro, rd,
+                   {fX - 0.12f, yDoor, cz - dHalf},
+                   {fX + 0.12f, yH0,  cz + dHalf},
+                   INTERACT_DIST)) {
+        frontDoorTarget = (frontDoorTarget < 0.5f) ? 1.0f : 0.0f;
+        return;
+    }
+    // Back door AABB
+    if (rayHitsBox(ro, rd,
+                   {bkX - 0.12f, yDoor, cz - dHalf},
+                   {bkX + 0.12f, yH0,  cz + dHalf},
+                   INTERACT_DIST)) {
+        backDoorTarget = (backDoorTarget < 0.5f) ? 1.0f : 0.0f;
+        return;
+    }
 }

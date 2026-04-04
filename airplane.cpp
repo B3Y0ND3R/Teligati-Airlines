@@ -8,10 +8,10 @@
 #include "stb_image.h"
 using namespace std;
 
-// Defined in main.cpp — reflects the current V-key texture mode (0-3)
+
 extern int texMode;
 
-// ── Global definitions ───────────────────────────────────────────────────────
+
 float turbineRot    = 0.0f;
 bool  fanOn         = false;
 bool  lightsOn      = false;
@@ -46,9 +46,9 @@ glm::vec3 sockPos[SOCK_NODES];
 glm::vec3 sockVel[SOCK_NODES];
 static bool sockInited = false;
 
-// ── Control-tower lift state ──────────────────────────────────────────────────
+
 float liftY        = LIFT_FLOOR0;
-float liftDoorOpen = 1.0f;        // starts open at ground floor
+float liftDoorOpen = 1.0f;        
 bool  liftMoving   = false;
 int   liftFloor    = 0;
 static float s_liftDoorTimer = 0.0f;
@@ -58,7 +58,7 @@ void updateLift(float dt) {
     if (liftMoving) {
         float target = (s_liftTarget == 0) ? LIFT_FLOOR0 : LIFT_FLOOR1;
         float diff   = target - liftY;
-        float step   = 3.0f * dt;   // 3 m/s travel speed
+        float step   = 3.0f * dt;   
         if (fabsf(diff) <= step) {
             liftY      = target;
             liftFloor  = s_liftTarget;
@@ -67,11 +67,11 @@ void updateLift(float dt) {
             s_liftDoorTimer = 0.0f;
         } else {
             liftY       += (diff > 0 ? 1.0f : -1.0f) * step;
-            liftDoorOpen = 0.0f;    // doors closed while moving
+            liftDoorOpen = 0.0f;    
         }
     } else if (liftDoorOpen > 0.5f) {
         s_liftDoorTimer += dt;
-        if (s_liftDoorTimer > 4.0f) {   // auto-close after 4 s
+        if (s_liftDoorTimer > 4.0f) {   
             liftDoorOpen    = 0.0f;
             s_liftDoorTimer = 0.0f;
         }
@@ -81,7 +81,7 @@ void updateLift(float dt) {
 void callLift(int targetFloor) {
     if (targetFloor < 0 || targetFloor > 1 || liftMoving) return;
     if (liftFloor == targetFloor) {
-        liftDoorOpen    = 1.0f;     // already here — just open
+        liftDoorOpen    = 1.0f;     
         s_liftDoorTimer = 0.0f;
     } else {
         liftDoorOpen = 0.0f;
@@ -100,7 +100,7 @@ int cylIndexCount    = 0;
 int triIndexCount    = 0;
 int sphereIndexCount = 0;
 
-// Texture-capable VAOs
+
 unsigned int cubeTexVAO = 0, cubeTexVBO = 0, cubeTexEBO = 0;
 unsigned int cylTexVAO = 0, cylTexVBO = 0, cylTexEBO = 0;
 unsigned int sphereTexVAO = 0, sphereTexVBO = 0, sphereTexEBO = 0;
@@ -109,13 +109,14 @@ int cylTexIndexCount    = 0;
 int sphereTexIndexCount = 0;
 int coneTexIndexCount   = 0;
 
-// ── Internal forward declarations ────────────────────────────────────────────
+
 static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR, float bodyLen);
 static void drawPlaneLandingGear(Shader& shader, glm::mat4 planeModel, float bodyR, float bodyLen, float zFront, float zBack);
 static void setTexMaterial(Shader& shader, unsigned int texID,
-    glm::vec3 color, int callTexMode, float shininess, glm::vec2 texScale = glm::vec2(1.0f));
+    glm::vec3 color, int callTexMode, float shininess, glm::vec2 texScale,
+    bool useTexture = true, float alpha = 1.0f, glm::vec2 texOffset = glm::vec2(0.0f));
 
-// ── Geometry creation ────────────────────────────────────────────────────────
+
 void createCube(){
     float vertices[] = {
         // back
@@ -328,7 +329,7 @@ void createHalfSphere(float radius, int segments, int rings){
     glEnableVertexAttribArray(1);
 }
 
-// ── Primitive draw helpers ───────────────────────────────────────────────────
+
 void drawCube(Shader& shader, glm::mat4 model){
     shader.setMat4("model", model);
     glBindVertexArray(cubeVAO);
@@ -414,7 +415,7 @@ void drawCubeColored(Shader& shader, glm::mat4 parentTrans,
     shader.setVec3("material.ambient",  color * 0.3f);
     shader.setVec3("material.specular", glm::vec3(specStr));
     shader.setFloat("material.shininess", shininess);
-    // Previous draws (pendants, signage, screens) set material.emissive; plain cubes are not self-lit.
+ 
     shader.setVec3("material.emissive", glm::vec3(0.0f));
     shader.setVec3("objectColor", color);
     shader.setFloat("alpha", alpha);
@@ -435,7 +436,7 @@ void drawCubeColored(Shader& shader, glm::mat4 parentTrans,
     if (alpha < 1.0f) glDisable(GL_BLEND);
 }
 
-// ── Interior ─────────────────────────────────────────────────────────────────
+
 static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR, float bodyLen){
     float safeR      = bodyR * 0.58f;
     glm::vec3 seatFrame  = glm::vec3(0.18f, 0.20f, 0.25f);
@@ -553,7 +554,7 @@ static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR,
     }
 }
 
-// ── Landing gear ─────────────────────────────────────────────────────────────
+
 static void drawPlaneLandingGear(Shader& shader, glm::mat4 planeModel,
                                   float bodyR, float bodyLen,
                                   float zFront, float zBack){
@@ -645,7 +646,7 @@ static void drawPlaneLandingGear(Shader& shader, glm::mat4 planeModel,
     drawNoseWheelAt(-noseWheelOffsetX);
 }
 
-// ── loadTexture / fallback ─────────────────────────────────────────────────────
+
 static unsigned int s_fallbackTexRGBA = 0;
 
 unsigned int getFallbackTexture()
@@ -664,7 +665,7 @@ unsigned int getFallbackTexture()
     return s_fallbackTexRGBA;
 }
 
-// Tries several paths so assets resolve when the process CWD is x64/Debug (Visual Studio default).
+
 static void collectTextureCandidates(const char* path, vector<string>& out)
 {
     out.clear();
@@ -672,11 +673,14 @@ static void collectTextureCandidates(const char* path, vector<string>& out)
     out.push_back(p);
     size_t slash = p.find_last_of("/\\");
     string fn = (slash == string::npos) ? p : p.substr(slash + 1);
+    //size_t slash = p.find_last_of("/\\");
+    //string fn = (slash == string::npos) ? p : p.substr(slash + 1);
     out.push_back("textures/" + fn);
     out.push_back("../" + fn);
     out.push_back("../../" + fn);
     out.push_back("../Bus_Assignment/" + fn);
     out.push_back("../../Bus_Assignment/Bus_Assignment/" + fn);
+    out.push_back("Bus_Assignment/Bus_Assignment/" + fn);
     if (slash != string::npos) {
         out.push_back(fn);
         out.push_back("../" + fn);
@@ -693,7 +697,7 @@ unsigned int loadTexture(const char* path)
     collectTextureCandidates(path, tries);
     unsigned char* data = nullptr;
     string loadedFrom;
-    // Force 4 channels: avoids odd JPEG modes (CMYK, greyscale) confusing GL upload paths.
+   
     for (const string& tryPath : tries) {
         data = stbi_load(tryPath.c_str(), &w, &h, &nrC, 4);
         if (data && w > 0 && h > 0 && w <= 8192 && h <= 8192) {
@@ -709,7 +713,7 @@ unsigned int loadTexture(const char* path)
         if (loadedFrom != path)
             cout << "Loaded texture: " << loadedFrom << " (requested \"" << path << "\")\n";
         glBindTexture(GL_TEXTURE_2D, id);
-        // Sized internal format (GL 3.3 core); avoids driver issues with unsized internal formats.
+
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
         glGenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -723,14 +727,13 @@ unsigned int loadTexture(const char* path)
     const char* why = stbi_failure_reason();
     cout << "Texture failed to load (tried multiple paths): " << path;
     if (why && why[0])
-        cout << " — " << why;
+        cout << " - " << why;
     cout << "\n";
     glDeleteTextures(1, &id);
     return getFallbackTexture();
 }
 
-// ── createCubeTex ─────────────────────────────────────────────────────────────
-// 8-float stride: pos(3) + normal(3) + uv(2)
+
 void createCubeTex()
 {
     float v[] = {
@@ -790,16 +793,12 @@ void createCubeTex()
     glBindVertexArray(0);
 }
 
-// ── createFlatQuad / drawFlatTex ──────────────────────────────────────────────
-// A single horizontal quad in the XZ plane (Y = 0 in model space).
-// UV: (0,0) at (-0.5,0,-0.5)  →  (1,1) at (+0.5,0,+0.5)
-// Scaled in world space by (scX, scZ) and placed at (posX,posY,posZ).
-// texScale is NOT applied — the image always maps exactly once.
+
 static unsigned int flatQuadVAO = 0, flatQuadVBO = 0, flatQuadEBO = 0;
 
 void createFlatQuad()
 {
-    //        pos (x,y,z)         normal (0,1,0)   uv
+    //        pos       normal   uv
     float v[] = {
         -0.5f, 0.0f, -0.5f,   0,1,0,  0.0f, 0.0f,
         -0.5f, 0.0f,  0.5f,   0,1,0,  0.0f, 1.0f,
@@ -816,20 +815,16 @@ void createFlatQuad()
     glBufferData(GL_ARRAY_BUFFER, sizeof(v), v, GL_STATIC_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, flatQuadEBO);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(idx), idx, GL_STATIC_DRAW);
-    // pos
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8*sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
-    // normal
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8*sizeof(float), (void*)(3*sizeof(float)));
     glEnableVertexAttribArray(1);
-    // uv
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8*sizeof(float), (void*)(6*sizeof(float)));
     glEnableVertexAttribArray(2);
     glBindVertexArray(0);
 }
 
-// Draw a flat textured quad — image maps EXACTLY ONCE, no tiling ever.
-// Transform: parent * T * Rx * Ry * Rz * S(scX,1,scZ) (same rotation order as drawCubeTextured).
+
 void drawFlatTex(Shader& shader, glm::mat4 parent,
                  float posX, float posY, float posZ,
                  float scX,  float scZ,
@@ -838,7 +833,7 @@ void drawFlatTex(Shader& shader, glm::mat4 parent,
 {
     shader.use();
     shader.setInt("uvUseRemap", 0);
-    // texMode=2 with full-white material → texture colour shown as-is regardless of lighting
+
     shader.setInt("texMode", 2);
     shader.setInt("texUnit", 0);
     shader.setBool("useObjectColor", false);
@@ -848,13 +843,15 @@ void drawFlatTex(Shader& shader, glm::mat4 parent,
     shader.setFloat("material.shininess", 1.0f);
     shader.setVec3("material.emissive",  glm::vec3(0.0f));
     shader.setFloat("alpha", 1.0f);
-    // Pass texScale = (-1,-1): the vertex shader treats any negative texScale as
-    // "bypass – use raw UVs directly", so the image ALWAYS maps exactly once no
-    // matter what texScale value a previous draw call may have left in the pipeline.
+
     shader.setVec2("texScale", glm::vec2(-1.0f, -1.0f));
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texID);
-    // Force clamp here regardless of what loadTexture set – guarantees no tiling
+
+
+    GLint prevWrapS, prevWrapT;
+    glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, &prevWrapS);
+    glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, &prevWrapT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 
@@ -870,11 +867,14 @@ void drawFlatTex(Shader& shader, glm::mat4 parent,
     glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
     glBindVertexArray(0);
 
-    // Restore texScale to (1,1) so no subsequent draw inherits the bypass value
+ 
+    glBindTexture(GL_TEXTURE_2D, texID);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, prevWrapS);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, prevWrapT);
     shader.setVec2("texScale", glm::vec2(1.0f, 1.0f));
 }
 
-// Textured quad in local XZ (y=0), then T * Rx * Ry * Rz * S(scX,scY,scZ). UVs remapped to sub-rectangle of image.
+
 void drawFlatTexRemap(Shader& shader, glm::mat4 parent,
                       float posX, float posY, float posZ,
                       float rotX, float rotY, float rotZ,
@@ -916,9 +916,7 @@ void drawFlatTexRemap(Shader& shader, glm::mat4 parent,
     shader.setVec2("texScale", glm::vec2(1.0f, 1.0f));
 }
 
-// ── drawDisc ─────────────────────────────────────────────────────────────────
-// Flat coloured disc in the XZ plane (~5 mm thick).  Uses the shared cylinder
-// VAO in plain-colour mode so no texture is required.
+
 void drawDisc(Shader& shader, glm::mat4 parent,
               float posX, float posY, float posZ,
               float radius, glm::vec3 color)
@@ -935,7 +933,7 @@ void drawDisc(Shader& shader, glm::mat4 parent,
 
     glm::mat4 m = parent;
     m = glm::translate(m, glm::vec3(posX, posY, posZ));
-    // cylinder model radius=0.5, height=1.0 → scale to desired size
+
     m = glm::scale(m, glm::vec3(radius * 2.0f, 0.005f, radius * 2.0f));
     shader.setMat4("model", m);
 
@@ -944,15 +942,15 @@ void drawDisc(Shader& shader, glm::mat4 parent,
     glBindVertexArray(0);
 }
 
-// ── createCylinderTex ─────────────────────────────────────────────────────────
+
 void createCylinderTex(float radius, float height, int sectors)
 {
     vector<float> verts;
     vector<unsigned int> indices;
     float halfH = height * 0.5f;
-    float step = 2.0f * 3.14159265f / sectors;
+    float step = 2.0f * 3.1416f / sectors;
 
-    // Side
+    // side
     for (int i = 0; i <= sectors; i++) {
         float angle = i * step;
         float x = cosf(angle), z = sinf(angle);
@@ -967,7 +965,7 @@ void createCylinderTex(float radius, float height, int sectors)
         indices.insert(indices.end(), { (unsigned)k,(unsigned)(k + 2),(unsigned)(k + 3),
                                         (unsigned)k,(unsigned)(k + 3),(unsigned)(k + 1) });
     }
-    // Top cap
+    // yop cap
     int baseIdx = (int)(verts.size() / 8);
     verts.insert(verts.end(), { 0,halfH,0,  0,1,0,  0.5f,0.5f });
     for (int i = 0; i <= sectors; i++) {
@@ -981,7 +979,7 @@ void createCylinderTex(float radius, float height, int sectors)
                                         (unsigned)(baseIdx + i + 1),
                                         (unsigned)(baseIdx + i + 2) });
     }
-    // Bottom cap
+    // bottom cap
     baseIdx = (int)(verts.size() / 8);
     verts.insert(verts.end(), { 0,-halfH,0,  0,-1,0,  0.5f,0.5f });
     for (int i = 0; i <= sectors; i++) {
@@ -1014,12 +1012,12 @@ void createCylinderTex(float radius, float height, int sectors)
     glBindVertexArray(0);
 }
 
-// ── createSphereTex ───────────────────────────────────────────────────────────
+
 void createSphereTex(float radius, int sectors, int stacks)
 {
     vector<float> verts;
     vector<unsigned int> indices;
-    float pi = 3.14159265f;
+    float pi = 3.1416f;
     for (int i = 0; i <= stacks; i++) {
         float phi = pi / 2 - i * (pi / stacks);
         float y = radius * sinf(phi);
@@ -1056,27 +1054,24 @@ void createSphereTex(float radius, int sectors, int stacks)
     glBindVertexArray(0);
 }
 
-// ── createConeTex ─────────────────────────────────────────────────────────────
-// Cone: apex at +halfH on Y, circular base at -halfH.
-// Lateral UV: u = longitude 0→1, v = 0 at base, 1 at apex.
-// Base cap UV: radial disc map centred at (0.5, 0.5).
+
 void createConeTex(float radius, float height, int sectors)
 {
     vector<float>        verts;
     vector<unsigned int> indices;
     float halfH = height * 0.5f;
-    float pi    = 3.14159265f;
+    float pi= 3.1416f;
     float step  = 2.0f * pi / sectors;
-    // Slope normal scale factors
-    float nLen  = sqrtf(height * height + radius * radius);
-    float nyN   = radius / nLen;   // Y component of outward lateral normal
 
-    // Lateral surface — one triangle per sector, apex duplicated with centred u
+    float nLen  = sqrtf(height * height + radius * radius);
+    float nyN   = radius / nLen;   
+
+
     for (int i = 0; i < sectors; i++) {
         float a0 = i * step,       a1 = (i + 1) * step;
         float x0 = cosf(a0), z0 = sinf(a0);
         float x1 = cosf(a1), z1 = sinf(a1);
-        float u0 = (float)i       / sectors;
+        float u0 = (float)i / sectors;
         float u1 = (float)(i + 1) / sectors;
         float uA = (u0 + u1) * 0.5f;
         float nx0 = height * x0 / nLen,  nz0 = height * z0 / nLen;
@@ -1086,11 +1081,11 @@ void createConeTex(float radius, float height, int sectors)
         int base = (int)(verts.size() / 8);
         verts.insert(verts.end(), { radius*x0, -halfH, radius*z0,  nx0, nyN, nz0,  u0, 0.0f });
         verts.insert(verts.end(), { radius*x1, -halfH, radius*z1,  nx1, nyN, nz1,  u1, 0.0f });
-        verts.insert(verts.end(), { 0.0f,       halfH, 0.0f,       nxA, nyN, nzA,  uA, 1.0f });
+        verts.insert(verts.end(), { 0.0f,halfH, 0.0f,nxA, nyN, nzA,  uA, 1.0f });
         indices.insert(indices.end(), { (unsigned)base, (unsigned)(base+1), (unsigned)(base+2) });
     }
 
-    // Base cap (flat disc at -halfH, normal = down)
+
     int capBase = (int)(verts.size() / 8);
     verts.insert(verts.end(), { 0.0f, -halfH, 0.0f,  0,-1,0,  0.5f, 0.5f });
     for (int i = 0; i <= sectors; i++) {
@@ -1130,9 +1125,10 @@ void drawConeTextured(Shader& shader, glm::mat4 parentTrans,
     float scX,  float scY,  float scZ,
     unsigned int texID,
     glm::vec3 color, int texMode, float shininess,
-    glm::vec2 texScale)
+    glm::vec2 texScale,
+    bool useTexture, float alpha, glm::vec2 texOffset)
 {
-    setTexMaterial(shader, texID, color, texMode, shininess, texScale);
+    setTexMaterial(shader, texID, color, texMode, shininess, texScale, useTexture, alpha, texOffset);
     glm::mat4 m = parentTrans;
     m = glm::translate(m, glm::vec3(posX, posY, posZ));
     if (rotX != 0) m = glm::rotate(m, glm::radians(rotX), glm::vec3(1, 0, 0));
@@ -1145,15 +1141,22 @@ void drawConeTextured(Shader& shader, glm::mat4 parentTrans,
     glBindVertexArray(0);
 }
 
-// ── Helper: set material + bind texture + set texMode ────────────────────────
+
 static void setTexMaterial(Shader& shader, unsigned int texID,
-    glm::vec3 color, int callTexMode, float shininess, glm::vec2 texScale)
+    glm::vec3 color, int callTexMode, float shininess, glm::vec2 texScale,
+    bool useTexture, float alpha, glm::vec2 texOffset)
 {
-    shader.use();   // ensure THIS shader's program is bound before writing uniforms
+    shader.use();   
     shader.setInt("uvUseRemap", 0);
-    // Respect the global V-key texMode so all four modes are visible.
-    // Fall back to the per-call value only when global mode is 0 (plain-colour pass).
-    int effectiveTexMode = (texMode > 0) ? texMode : callTexMode;
+    shader.setInt("isWater", 0);
+    shader.setInt("isWaterSurface", 0);
+    shader.setInt("isWaterfall", 0);
+    shader.setInt("isWaterStream", 0);
+    shader.setInt("numImpacts", 0);
+
+    int effectiveTexMode = useTexture
+        ? ((texMode > 0) ? texMode : callTexMode)
+        : 0;
     shader.setInt("texMode", effectiveTexMode);
     shader.setInt("texUnit", 0);
     shader.setBool("useObjectColor", false);
@@ -1162,22 +1165,24 @@ static void setTexMaterial(Shader& shader, unsigned int texID,
     shader.setVec3("material.specular", glm::vec3(0.5f));
     shader.setFloat("material.shininess", shininess);
     shader.setVec3("material.emissive", glm::vec3(0.0f));
-    shader.setFloat("alpha", 1.0f);
+    shader.setFloat("alpha", alpha);
     shader.setVec2("texScale", texScale);
+    shader.setVec2("texOffset", texOffset);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texID);
 }
 
-// ── drawCubeTextured ─────────────────────────────────────────────────────────
+
 void drawCubeTextured(Shader& shader, glm::mat4 parentTrans,
     float posX, float posY, float posZ,
     float rotX, float rotY, float rotZ,
     float scX, float scY, float scZ,
     unsigned int texID,
     glm::vec3 color, int texMode, float shininess,
-    glm::vec2 texScale)
+    glm::vec2 texScale,
+    bool useTexture, float alpha, glm::vec2 texOffset)
 {
-    setTexMaterial(shader, texID, color, texMode, shininess, texScale);
+    setTexMaterial(shader, texID, color, texMode, shininess, texScale, useTexture, alpha, texOffset);
     glm::mat4 m = parentTrans;
     m = glm::translate(m, glm::vec3(posX, posY, posZ));
     if (rotX != 0) m = glm::rotate(m, glm::radians(rotX), glm::vec3(1, 0, 0));
@@ -1189,16 +1194,17 @@ void drawCubeTextured(Shader& shader, glm::mat4 parentTrans,
     glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
 }
 
-// ── drawCylinderTextured ──────────────────────────────────────────────────────
+
 void drawCylinderTextured(Shader& shader, glm::mat4 parentTrans,
     float posX, float posY, float posZ,
     float rotX, float rotY, float rotZ,
     float scX, float scY, float scZ,
     unsigned int texID,
     glm::vec3 color, int texMode, float shininess,
-    glm::vec2 texScale)
+    glm::vec2 texScale,
+    bool useTexture, float alpha, glm::vec2 texOffset)
 {
-    setTexMaterial(shader, texID, color, texMode, shininess, texScale);
+    setTexMaterial(shader, texID, color, texMode, shininess, texScale, useTexture, alpha, texOffset);
     glm::mat4 m = parentTrans;
     m = glm::translate(m, glm::vec3(posX, posY, posZ));
     if (rotX != 0) m = glm::rotate(m, glm::radians(rotX), glm::vec3(1, 0, 0));
@@ -1210,16 +1216,17 @@ void drawCylinderTextured(Shader& shader, glm::mat4 parentTrans,
     glDrawElements(GL_TRIANGLES, cylTexIndexCount, GL_UNSIGNED_INT, 0);
 }
 
-// ── drawSphereTextured ────────────────────────────────────────────────────────
+
 void drawSphereTextured(Shader& shader, glm::mat4 parentTrans,
     float posX, float posY, float posZ,
     float rotX, float rotY, float rotZ,
     float scX, float scY, float scZ,
     unsigned int texID,
     glm::vec3 color, int texMode, float shininess,
-    glm::vec2 texScale)
+    glm::vec2 texScale,
+    bool useTexture, float alpha, glm::vec2 texOffset)
 {
-    setTexMaterial(shader, texID, color, texMode, shininess, texScale);
+    setTexMaterial(shader, texID, color, texMode, shininess, texScale, useTexture, alpha, texOffset);
     glm::mat4 m = parentTrans;
     m = glm::translate(m, glm::vec3(posX, posY, posZ));
     if (rotX != 0) m = glm::rotate(m, glm::radians(rotX), glm::vec3(1, 0, 0));
@@ -1232,7 +1239,7 @@ void drawSphereTextured(Shader& shader, glm::mat4 parentTrans,
 }
 
 
-// ── Main airplane draw ───────────────────────────────────────────────────────
+
 void drawPlane(Shader& shader){
     glm::vec3 white  = glm::vec3(0.97f, 0.97f, 0.97f);
     glm::vec3 orange = glm::vec3(0.98f, 0.40f, 0.08f);
@@ -1487,7 +1494,7 @@ void drawPlane(Shader& shader){
     drawCylinder(shader, fuselageVisual, +llX - 0.1f, llY, llZ, 90, 0, 0, lampR, lampLen, lampR);
 }
 
-// ── Parked airport planes ────────────────────────────────────────────────────
+
 void drawAirportPlanes(Shader& shader){
     float offsets[3][3] = {
         {-8.0f, 0.0f, -10.0f},
@@ -1503,7 +1510,7 @@ void drawAirportPlanes(Shader& shader){
     }
 }
 
-// ── Windsock physics update (Stabilized with Sub-stepping) ────────────────────
+
 void updateWindsock(float dt) {
     if (dt > 0.02f) dt = 0.02f;
     if (!sockInited) {
@@ -1514,7 +1521,7 @@ void updateWindsock(float dt) {
         sockInited = true;
     }
 
-    // Apply global wind with a slight random flutter for realism
+
     float flutter = sinf((float)glfwGetTime() * 4.0f) * 0.15f;
     glm::vec3 currentWind = globalWindDir * (globalWindSpeed + flutter);
 
@@ -1526,13 +1533,13 @@ void updateWindsock(float dt) {
         sockPos[0] = SOCK_ANCHOR;
         for (int i = 1; i < SOCK_NODES; i++) {
             glm::vec3 gravity = glm::vec3(0.0f, -grav * mass, 0.0f);
-            glm::vec3 wind = currentWind * mass * 6.0f; // Scale wind for visual effect
+            glm::vec3 wind = currentWind * mass * 6.0f; 
             glm::vec3 damping = -damp * sockVel[i];
             glm::vec3 accel = (gravity + wind + damping) / mass;
             sockVel[i] += accel * sdt;
             sockPos[i] += sockVel[i] * sdt;
         }
-        // Constraint Projection (the "fabric" logic)
+  
         for (int i = 1; i < SOCK_NODES; i++) {
             glm::vec3 toParent = sockPos[i] - sockPos[i - 1];
             float dist = glm::length(toParent);
@@ -1543,7 +1550,7 @@ void updateWindsock(float dt) {
         }
     }
 }
-// ── Windsock draw (Shader & Visibility Fix) ───────────────────────────────────
+
 void drawWindsock(Shader& shader) {
     glm::vec3 orange = glm::vec3(1.0f, 0.38f, 0.0f);
     glm::vec3 white = glm::vec3(1.0f, 1.0f, 1.0f);
@@ -1555,12 +1562,12 @@ void drawWindsock(Shader& shader) {
     shader.setVec3("material.emissive", glm::vec3(0.0f));
     shader.setFloat("alpha", 1.0f);
 
-    // Pole
+
     shader.setVec3("material.diffuse", poleC);
     float poleH = SOCK_ANCHOR.y - (-0.5f);
     drawCylinder(shader, I, SOCK_ANCHOR.x, -0.5f + poleH * 0.5f, SOCK_ANCHOR.z, 0, 0, 0, 0.08f, poleH, 0.08f);
 
-    // Fabric Segments
+  
     for (int i = 0; i < SOCK_NODES - 1; i++) {
         glm::vec3 start = sockPos[i];
         glm::vec3 end = sockPos[i + 1];
@@ -1572,7 +1579,7 @@ void drawWindsock(Shader& shader) {
         shader.setVec3("material.diffuse", col);
         shader.setVec3("material.ambient", col * 0.3f);
 
-        // Calculate rotation to align cylinder with segment direction 
+
         glm::vec3 unitDir = dir / h;
         glm::vec3 yUp(0.0f, 1.0f, 0.0f);
         glm::mat4 segM = glm::translate(I, (start + end) * 0.5f);
@@ -1587,7 +1594,176 @@ void drawWindsock(Shader& shader) {
         }
 
         float t = (float)i / (float)(SOCK_NODES - 1);
-        float r = 0.15f * (1.0f - 0.72f * t); // Tapering cone shape 
+        float r = 0.15f * (1.0f - 0.72f * t); 
         drawCylinder(shader, segM, 0, 0, 0, 0, 0, 0, 2.0f * r, h, 2.0f * r);
     }
+}
+
+
+glm::vec3 flagNodePos[FLAG_COUNT][FLAG_NODES];
+glm::vec3 flagNodeVel[FLAG_COUNT][FLAG_NODES];
+
+static glm::vec3 s_flagAnchor[FLAG_COUNT];  
+static glm::vec3 s_flagColor[FLAG_COUNT]; 
+static bool      s_flagInited = false;
+
+
+void initFlags(float bkX, float gnd, float cz)
+{
+    const glm::vec3 flagRed = {0.85f, 0.12f, 0.12f};
+    const glm::vec3 flagBlu = {0.10f, 0.30f, 0.70f};
+    float fpX = bkX + 5.5f;
+    int fi = 0;
+    for (int s : {-1, 1}) {
+        for (int f = 0; f < 3; f++, fi++) {
+            float fpZ = cz + s * (6.0f + f * 2.5f);
+            s_flagAnchor[fi] = glm::vec3(fpX, gnd + 3.60f, fpZ);
+            s_flagColor [fi] = (f % 2 == 0) ? flagRed : flagBlu;
+        }
+    }
+    s_flagInited = false; 
+}
+
+void updateFlags(float dt)
+{
+    if (dt > 0.02f) dt = 0.02f;
+
+    glm::vec3 worldUp = glm::vec3(0.0f, 1.0f, 0.0f);
+    glm::vec3 windXZ  = glm::vec3(globalWindDir.x, 0.0f, globalWindDir.z);
+    float     wLen    = glm::length(windXZ);
+    if (wLen < 0.001f) windXZ = glm::vec3(1.0f, 0.0f, 0.0f);
+    else windXZ /= wLen;
+
+    glm::vec3 windSide = glm::cross(windXZ, worldUp);
+
+    if (!s_flagInited) {
+        for (int fi = 0; fi < FLAG_COUNT; fi++) {
+            for (int i = 0; i < FLAG_NODES; i++) {
+                flagNodePos[fi][i] = s_flagAnchor[fi] + windXZ * (FLAG_REST * i);
+                flagNodeVel[fi][i] = glm::vec3(0.0f);
+            }
+        }
+        s_flagInited = true;
+    }
+
+    float t = (float)glfwGetTime();
+
+  
+    float effWind = glm::max(0.0f, globalWindSpeed + sinf(t * 0.9f) * 0.2f);
+
+   
+    const float mass = 0.05f, damp = 3.5f;
+    const int   subSteps = 8;
+    float sdt = dt / (float)subSteps;
+
+    for (int step = 0; step < subSteps; step++) {
+        float ts = t + step * sdt;  
+
+        for (int fi = 0; fi < FLAG_COUNT; fi++) {
+            flagNodePos[fi][0] = s_flagAnchor[fi];
+            flagNodeVel[fi][0] = glm::vec3(0.0f);
+
+            for (int i = 1; i < FLAG_NODES; i++) {
+                float norm = (float)i / (float)(FLAG_NODES - 1);
+
+                
+                glm::vec3 windF = windXZ * (effWind * 6.0f * mass);
+
+                
+                float sideAmp = norm * effWind * 0.045f;
+                float ph1 = ts * 0.7f - i * 0.9f;
+                float ph2 = ts * 1.3f - i * 0.5f + 1.1f;
+                glm::vec3 billowF = windSide * ((sinf(ph1) * 0.65f + sinf(ph2) * 0.35f)
+                                                * sideAmp * 300.0f * mass);
+
+               
+                glm::vec3 gravF = glm::vec3(0.0f, -6.0f * mass, 0.0f);
+                glm::vec3 dampF = -damp * flagNodeVel[fi][i];
+
+                flagNodeVel[fi][i] += ((windF + billowF + gravF + dampF) / mass) * sdt;
+                flagNodePos[fi][i] += flagNodeVel[fi][i] * sdt;
+            }
+
+            
+            for (int i = 1; i < FLAG_NODES; i++) {
+                glm::vec3 toParent = flagNodePos[fi][i] - flagNodePos[fi][i - 1];
+                float dist = glm::length(toParent);
+                if (dist > 0.0001f)
+                    flagNodePos[fi][i] = flagNodePos[fi][i - 1] + (toParent / dist) * FLAG_REST;
+            }
+        }
+    }
+}
+
+void drawFlags(Shader& shader)
+{
+    if (!s_flagInited) return;
+
+    static unsigned int flagVAO = 0, flagVBO = 0;
+    if (flagVAO == 0) {
+        glGenVertexArrays(1, &flagVAO);
+        glGenBuffers(1, &flagVBO);
+        glBindVertexArray(flagVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, flagVBO);
+        glBufferData(GL_ARRAY_BUFFER,
+                     FLAG_NODES * 2 * 6 * sizeof(float),
+                     nullptr, GL_DYNAMIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
+                              6 * sizeof(float), (void*)0);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE,
+                              6 * sizeof(float), (void*)(3 * sizeof(float)));
+        glBindVertexArray(0);
+    }
+
+    shader.use();
+    shader.setInt("texMode", 0);
+    shader.setVec3("material.emissive", glm::vec3(0.0f));
+    shader.setFloat("material.shininess", 8.0f);
+    shader.setVec3("material.specular",  glm::vec3(0.04f));
+    shader.setFloat("alpha", 1.0f);
+    shader.setMat4("model", glm::mat4(1.0f));
+
+    glm::vec3 worldUp = glm::vec3(0.0f, 1.0f, 0.0f);
+    GLboolean cullWasEnabled = glIsEnabled(GL_CULL_FACE);
+    glDisable(GL_CULL_FACE);
+
+    for (int fi = 0; fi < FLAG_COUNT; fi++) {
+        glm::vec3 col = s_flagColor[fi];
+        shader.setVec3("material.diffuse", col);
+        shader.setVec3("material.ambient", col * 0.35f);
+
+      
+        float verts[FLAG_NODES * 2 * 6];
+        int vi = 0;
+        for (int i = 0; i < FLAG_NODES; i++) {
+            glm::vec3 pos = flagNodePos[fi][i];
+
+            glm::vec3 tang;
+            if (i < FLAG_NODES - 1) tang = flagNodePos[fi][i + 1] - pos;
+            else                     tang = pos - flagNodePos[fi][i - 1];
+            float tLen = glm::length(tang);
+            if (tLen > 0.0001f) tang /= tLen;
+            else tang = glm::vec3(1.0f, 0.0f, 0.0f);
+
+            glm::vec3 nrm = glm::normalize(glm::cross(tang, worldUp));
+
+            glm::vec3 top = pos + worldUp * (FLAG_H * 0.5f);
+            glm::vec3 bot = pos - worldUp * (FLAG_H * 0.5f);
+
+            verts[vi++] = top.x; verts[vi++] = top.y; verts[vi++] = top.z;
+            verts[vi++] = nrm.x; verts[vi++] = nrm.y; verts[vi++] = nrm.z;
+            verts[vi++] = bot.x; verts[vi++] = bot.y; verts[vi++] = bot.z;
+            verts[vi++] = nrm.x; verts[vi++] = nrm.y; verts[vi++] = nrm.z;
+        }
+
+        glBindVertexArray(flagVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, flagVBO);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, FLAG_NODES * 2);
+        glBindVertexArray(0);
+    }
+
+    if (cullWasEnabled) glEnable(GL_CULL_FACE);
 }
