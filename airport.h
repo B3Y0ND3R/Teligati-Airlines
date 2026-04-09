@@ -7,7 +7,7 @@
 
 enum {
     NR_TERMINAL_INTERIOR_POINT_LIGHTS = 20,
-    NR_SCENE_POINT_LIGHTS = 26
+    NR_SCENE_POINT_LIGHTS = 27
 };
 
 void airportFillTerminalInteriorPointLightPositions(glm::vec3 out[NR_TERMINAL_INTERIOR_POINT_LIGHTS]);

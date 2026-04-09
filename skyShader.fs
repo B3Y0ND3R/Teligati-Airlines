@@ -12,11 +12,8 @@ uniform sampler2D skyTex;
 void main() {
     vec3 dir = normalize(SkyDir);
 
-    // Wind-driven scrolling: horizontal wind shifts U, tiny vertical component shifts V
-    float drift    = time * windSpeed * 0.008;
-    vec2  windOff  = vec2(windDir.x, -windDir.z) * drift;
-    vec2  uv       = vec2(TexUV.x + windOff.x,
-                          TexUV.y + windOff.y * 0.10);
+    // texture stays still as requested
+    vec2 uv = TexUV;
 
     vec3 skyColor = vec3(texture(skyTex, uv));
 

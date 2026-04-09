@@ -35,6 +35,23 @@ extern float windTimer;
 extern float planeSpeed;    
 extern bool  planeAirborne;  
 
+// Helicopter Globals
+extern float heliX;
+extern float heliY;
+extern float heliZ;
+extern float heliYaw;
+extern float heliPitch;
+extern float heliRoll;
+extern float heliDoorAngle;
+extern float heliDoorTarget;
+extern float heliRotorSpeed;
+extern float heliTurbineRot;
+extern unsigned int texHeliBody;
+extern unsigned int texHeliRotor;
+extern unsigned int texHeliSkid;
+extern unsigned int texDarkPlastic;
+extern bool  showCrosshair;
+
 
 constexpr int SOCK_NODES = 8;
 extern glm::vec3 sockPos[SOCK_NODES];
@@ -118,8 +135,27 @@ extern unsigned int texHumanSkin;
 extern unsigned int texHumanFace;
 extern unsigned int texHumanMouth;
 extern unsigned int texHumanFabric;
+extern unsigned int texChairFabric;
+extern unsigned int texMetalFrame;
+extern unsigned int texDarkPlastic;
+extern unsigned int texConveyerBelt;
+extern unsigned int texBagRest;
+extern unsigned int texBackpack;
+
+extern unsigned int texBackpack;
+extern unsigned int texHeliRadar;
+extern unsigned int texHeliMFD;
+
+extern unsigned int texPlaneBody;
+extern unsigned int texPlaneEngineCap;
+extern unsigned int texPlaneExhaust;
+extern unsigned int texPlaneFloor;
+extern unsigned int texPlaneCeil;
+
 extern unsigned int texHumanHair;
 extern unsigned int texHumanHead;
+extern unsigned int texLeaf;
+extern unsigned int texBark;
 
 extern int texMode;
 
@@ -132,6 +168,17 @@ void createHalfSphere(float radius, int segments, int rings);
 
 void createCubeTex();
 void createFlatQuad();
+void createToiletSeatBSA();
+void createToiletLidBSA();
+void createToiletBowlBSA();
+void createGateArchBSA();
+void createGateBannerBSA();
+
+void drawToiletSeatBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float scaleY, glm::vec3 color);
+void drawToiletLidBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float rotX, float scaleY, float scaleXZ, glm::vec3 color);
+void drawToiletBowlBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float scaleY, glm::vec3 color);
+void drawGateArchBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float scaleFactor, glm::vec3 color, float spec, float shininess, unsigned int texID = 0);
+void drawGateBannerBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float scaleFactor, glm::vec3 color, unsigned int texID);
 
 void drawFlatTex(Shader& shader, glm::mat4 parent,
                  float posX, float posY, float posZ,
@@ -148,6 +195,9 @@ void drawFlatTexRemap(Shader& shader, glm::mat4 parent,
 void drawDisc(Shader& shader, glm::mat4 parent,
               float posX, float posY, float posZ,
               float radius, glm::vec3 color);
+void drawDiscTextured(Shader& shader, glm::mat4 parent,
+                      float posX, float posY, float posZ,
+                      float radius, unsigned int texID, glm::vec3 color);
 void createCylinderTex(float radius, float height, int sectors);
 void createConeTex(float radius, float height, int sectors);
 void drawConeTextured(Shader& shader, glm::mat4 parentTrans,
@@ -168,6 +218,10 @@ void drawCylinder(Shader& shader, glm::mat4 parentTrans,
                   float posX, float posY, float posZ,
                   float rotX, float rotY, float rotZ,
                   float scX,  float scY,  float scZ);
+void drawCylinderNoCaps(Shader& shader, glm::mat4 parentTrans,
+                        float posX, float posY, float posZ,
+                        float rotX, float rotY, float rotZ,
+                        float scX, float scY, float scZ);
 void drawTriPrism(Shader& shader, glm::mat4 parentTrans,
                   float posX, float posY, float posZ,
                   float rotX, float rotY, float rotZ,
@@ -177,7 +231,8 @@ void drawHalfSphere(Shader& shader, glm::mat4 parentTrans,
                     float posX, float posY, float posZ,
                     float rotX, float rotY, float rotZ,
                     float scX,  float scY,  float scZ,
-                    glm::vec3 color);
+                    glm::vec3 color,
+                    float alpha = 1.0f);
 
 void drawCubeColored(Shader& shader, glm::mat4 parentTrans,
                      float posX, float posY, float posZ,
@@ -233,6 +288,24 @@ void drawSphereTextured(Shader& shader, glm::mat4 parentTrans,
     float alpha = 1.0f,
     glm::vec2 texOffset = glm::vec2(0.0f));
 
+void drawHalfSphereTextured(Shader& shader, glm::mat4 parentTrans,
+    float posX, float posY, float posZ,
+    float rotX, float rotY, float rotZ,
+    float scX, float scY, float scZ,
+    unsigned int texID,
+    glm::vec3 color = glm::vec3(1.0f),
+    float shininess = 32.0f,
+    glm::vec2 texScale = glm::vec2(1.0f),
+    float alpha = 1.0f);
+
+void drawCylinderNoCapsTextured(Shader& shader, glm::mat4 parentTrans,
+    float posX, float posY, float posZ,
+    float rotX, float rotY, float rotZ,
+    float scX,  float scY,  float scZ,
+    unsigned int texID,
+    glm::vec3 color = glm::vec3(1.0f),
+    float shininess = 32.0f,
+    glm::vec2 texScale = glm::vec2(1.0f));
 
 void drawPlane(Shader& shader);
 void drawAirportPlanes(Shader& shader);

@@ -15,7 +15,7 @@ static unsigned int s_wingVAO = 0;
 static unsigned int s_wingVBO = 0;
 static GLsizei      s_bodyVertCount = 0;
 
-static constexpr int   kNumBirds   = 8;
+static constexpr int   kNumBirds   = 4;
 static constexpr float kFlapHz     = 2.0f;
 static constexpr float kWingFlapDegMax   = 25.0f;
 static constexpr float kWingOuterKinkDeg = 17.0f;
@@ -331,9 +331,9 @@ void initBirds()
     if (s_bodyVAO != 0u)
         return;
     for (int i = 0; i < kNumBirds; ++i) {
-        s_phase[i]  = i * 1.37f + 0.41f * sinf((float)i * 2.1f);
+        s_phase[i]  = i * 2.37f + 0.41f * sinf((float)i * 3.1f);
         s_speed[i]  = 0.85f + 0.08f * (i % 5);
-        s_rBase[i]  = 12.0f + 2.4f * (float)(i % 7);
+        s_rBase[i]  = 10.0f + 11.0f * (float)i;
     }
 
     std::vector<float> bodyMesh;

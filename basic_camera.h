@@ -1,4 +1,4 @@
-﻿#ifndef basic_camera_h
+#ifndef basic_camera_h
 #define basic_camera_h
 
 #include <glad/glad.h>

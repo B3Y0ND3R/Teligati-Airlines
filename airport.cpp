@@ -7,6 +7,7 @@
 #include "airplane.h"
 #include "airport.h"
 #include "humans.h"
+#include "tree.h"
 #include "stb_image.h"
 using namespace std;
 
@@ -123,6 +124,266 @@ static void drawBulbHotCore(Shader& shader, glm::mat4 const& I, float px, float 
     drawCube(shader, m);
     shader.setBool("useObjectColor", false);
 }
+
+static void drawCeilingWithHole(Shader& shader, glm::mat4 const& I,
+    float cx, float cy, float cz, float widthX, float heightY, float depthZ,
+    unsigned int tex, glm::vec3 col, float sh, float ts,
+    float hx, float hz, float hw, float hd)
+{
+    float xMin = cx - widthX * 0.5f;
+    float xMax = cx + widthX * 0.5f;
+    float zMin = cz - depthZ * 0.5f;
+    float zMax = cz + depthZ * 0.5f;
+
+    float hXMin = hx - hw * 0.5f;
+    float hXMax = hx + hw * 0.5f;
+    float hZMin = hz - hd * 0.5f;
+    float hZMax = hz + hd * 0.5f;
+
+    if (hXMin > xMin) {
+        float w = hXMin - xMin;
+        drawCubeTextured(shader, I, xMin + w * 0.5f, cy, cz, 0,0,0,
+                         w, heightY, depthZ, tex, col, 2, sh, glm::vec2(w/ts, depthZ/ts));
+    }
+    if (xMax > hXMax) {
+        float w = xMax - hXMax;
+        drawCubeTextured(shader, I, hXMax + w * 0.5f, cy, cz, 0,0,0,
+                         w, heightY, depthZ, tex, col, 2, sh, glm::vec2(w/ts, depthZ/ts));
+    }
+    if (hZMin > zMin) {
+        float d = hZMin - zMin;
+        float mw = hXMax - hXMin;
+        drawCubeTextured(shader, I, hx, cy, zMin + d * 0.5f, 0,0,0,
+                         mw, heightY, d, tex, col, 2, sh, glm::vec2(mw/ts, d/ts));
+    }
+    if (zMax > hZMax) {
+        float d = zMax - hZMax;
+        float mw = hXMax - hXMin;
+        drawCubeTextured(shader, I, hx, cy, hZMax + d * 0.5f, 0,0,0,
+                         mw, heightY, d, tex, col, 2, sh, glm::vec2(mw/ts, d/ts));
+    }
+}static void drawHelicopter(Shader& shader, glm::mat4 const& I, float baseX, float baseY, float baseZ, float yaw)
+{
+    glm::mat4 B = glm::translate(I, glm::vec3(baseX, baseY, baseZ));
+    B = glm::rotate(B, glm::radians(yaw), glm::vec3(0,1,0));
+
+    glm::vec3 cBody   = {0.05f, 0.08f, 0.18f};
+    glm::vec3 cStripe = {0.85f, 0.15f, 0.10f};
+    glm::vec3 cGlass  = {0.15f, 0.50f, 0.75f};
+    glm::vec3 cInt    = {0.25f, 0.23f, 0.21f};
+    glm::vec3 cDash   = {0.06f, 0.06f, 0.08f};
+    glm::vec3 cMetal  = {0.85f, 0.85f, 0.90f};
+    glm::vec3 cNose   = {0.10f, 0.12f, 0.22f};
+    glm::vec3 cWhite  = {0.92f, 0.92f, 0.94f};
+    glm::vec3 cSeat   = {0.20f, 0.18f, 0.16f};
+    glm::vec3 cScreen = {0.10f, 0.80f, 0.30f};
+    glm::vec3 cScrBl  = {0.15f, 0.40f, 0.90f};
+    glm::vec3 cScrAmb = {0.90f, 0.60f, 0.10f};
+    glm::vec3 cRubber = {0.08f, 0.08f, 0.08f};
+
+    // ═══════════ LANDING SKIDS ═══════════
+    for (int s : {-1, 1}) {
+        drawCylinderTextured(shader, B, 0.0f, 0.06f, s*1.10f, 0,0,90.0f, 0.05f, 4.2f, 0.05f, texHeliSkid, cMetal, 2, 64.0f, glm::vec2(8.0f, 1.0f));
+        drawCylinderTextured(shader, B,-1.8f, 0.06f, s*1.10f, 0,0,0, 0.06f, 0.06f, 0.06f, texHeliSkid, cMetal);
+        drawCylinderTextured(shader, B, 1.8f, 0.06f, s*1.10f, 0,0,0, 0.06f, 0.06f, 0.06f, texHeliSkid, cMetal);
+        drawCylinderTextured(shader, B,-0.9f, 0.38f, s*0.58f, s*10.0f,0, 6.0f, 0.032f, 0.72f, 0.032f, texHeliSkid, cMetal);
+        drawCylinderTextured(shader, B, 0.9f, 0.38f, s*0.58f, s*10.0f,0,-6.0f, 0.032f, 0.72f, 0.032f, texHeliSkid, cMetal);
+        drawCylinderTextured(shader, B,-0.9f, 0.56f, s*0.54f, 90.0f,0,0, 0.028f, s*0.56f, 0.028f, texHeliSkid, cMetal);
+        drawCylinderTextured(shader, B, 0.9f, 0.56f, s*0.54f, 90.0f,0,0, 0.028f, s*0.56f, 0.028f, texHeliSkid, cMetal);
+    }
+
+    // ═══════════ FUSELAGE ═══════════
+    // Main tube sections using NoCaps to keep interior open
+    drawCylinderNoCapsTextured(shader, B, -0.805f, 1.20f, 0.0f, 0,0,90.0f, 1.96f, 1.19f, 1.96f, texHeliBody, cBody, 32.0f, glm::vec2(4.0f, 2.0f));
+    drawCylinderNoCapsTextured(shader, B, 0.75f, 1.20f, 0.0f, 0,0,90.0f, 1.96f, 0.60f, 1.96f, texHeliBody, cBody, 32.0f, glm::vec2(2.0f, 1.5f));
+    
+    // Roof and Floor panels
+    drawCubeTextured(shader, B, 0.12f, 1.95f, 0.0f, 0,0,0, 0.72f, 0.46f, 1.96f, texHeliBody, cBody, 2, 32.0f, glm::vec2(1.0f));
+    drawCubeTextured(shader, B, 0.12f, 0.35f, 0.0f, 0,0,0, 0.72f, 0.26f, 1.86f, texHeliBody, cBody, 2, 32.0f, glm::vec2(1.0f));
+
+    // Caps
+    drawHalfSphereTextured(shader, B, 1.05f, 1.20f, 0.0f, 0,0,-90.0f, 1.96f, 2.40f, 1.96f, texHeliBody, cBody);
+
+    // Livery stripes
+    for (int s : {-1, 1}) {
+        drawCubeTextured(shader, B, 0.0f, 0.95f, s*0.96f, 0,0,0, 2.90f, 0.05f, 0.04f, texHeliBody, cStripe, 2, 16.0f, glm::vec2(5.0f, 1.0f));
+        drawCubeTextured(shader, B,-1.45f, 0.95f, s*0.62f, 0,-s*45.0f,0, 0.80f, 0.05f, 0.04f, texHeliBody, cStripe, 2, 16.0f, glm::vec2(2.0f, 1.0f));
+    }
+
+    // ═══════════ COCKPIT WINDSHIELD ═══════════
+    glDepthMask(GL_FALSE);
+    drawHalfSphereTextured(shader, B,-1.40f, 1.20f, 0.0f, 0,0,90.0f, 1.96f, 1.60f, 1.96f, texHeliBody, cGlass, 32.0f, glm::vec2(1.0f), 0.35f);
+    glDepthMask(GL_TRUE);
+    
+    drawCylinderTextured(shader, B,-1.90f, 1.25f, 0.0f, 0,0,-18.0f, 0.02f, 0.80f, 0.02f, texHeliSkid, cMetal);
+    drawCubeTextured(shader, B,-1.55f, 1.76f, 0.0f, 0,0,-45.0f, 0.22f, 0.03f, 1.50f, texHeliBody, cNose);
+    drawCubeTextured(shader, B,-1.84f, 0.90f, 0.0f, 0,0,0, 0.05f, 0.05f, 1.15f, texHeliBody, cNose);
+
+    // ═══════════ SIDE DOORS ═══════════
+    for (int s : {-1, 1}) {
+        float zw = s * 0.98f;
+        drawCubeTextured(shader, B, 0.12f, 1.70f, zw-s*0.06f, 0,0,0, 2.45f, 0.03f, 0.03f, texHeliBody, cBody);
+        drawCubeTextured(shader, B, 0.12f, 1.10f, zw, 0,0,0, 2.45f, 0.03f, 0.04f, texHeliBody, cBody);
+
+        for (float px : {-0.90f, 0.85f})
+            drawCubeTextured(shader, B, px, 1.40f, zw-s*0.02f, 0,0,0, 0.04f, 0.60f, 0.04f, texHeliBody, cNose);
+
+        glDepthMask(GL_FALSE);
+        drawCubeColored(shader, B,-0.55f, 1.40f, zw, 0,0,0, 0.65f, 0.58f, 0.02f, cGlass, 0.28f, 96.0f, 0.4f);
+        drawCubeColored(shader, B, 0.65f, 1.40f, zw, 0,0,0, 0.35f, 0.58f, 0.02f, cGlass, 0.28f, 96.0f, 0.4f);
+        glDepthMask(GL_TRUE);
+
+        float doorOffset = 0.65f * heliDoorAngle;
+        drawCubeTextured(shader, B,-0.22f + doorOffset, 1.40f, s*0.96f, 0,0,0, 0.10f, 0.60f, 0.06f, texHeliBody, cNose);
+        drawCubeTextured(shader, B, 0.47f + doorOffset, 1.40f, s*0.96f, 0,0,0, 0.10f, 0.60f, 0.06f, texHeliBody, cNose);
+        
+        glDepthMask(GL_FALSE);
+        drawCubeColored(shader, B, 0.125f + doorOffset, 1.40f, s*0.95f, 0,0,0, 0.72f, 0.58f, 0.02f, cGlass, 0.28f, 96.0f, 0.4f);
+        glDepthMask(GL_TRUE);
+
+        drawCubeTextured(shader, B, 0.125f + doorOffset, 0.80f, s*0.94f, 0,0,0, 0.74f, 0.58f, 0.04f, texHeliBody, cBody);
+        drawCubeTextured(shader, B, 0.12f + doorOffset, 1.72f, zw-s*0.02f, 0,0,0, 0.70f, 0.02f, 0.02f, texHeliSkid, cMetal);
+        drawCubeTextured(shader, B, 0.12f + doorOffset, 0.48f, zw+s*0.01f, 0,0,0, 0.70f, 0.02f, 0.02f, texHeliSkid, cMetal);
+        drawCubeTextured(shader, B,-0.16f + doorOffset, 1.15f, zw+s*0.04f, 0,0,0, 0.10f, 0.02f, 0.02f, texHeliSkid, cMetal);
+        drawCylinderTextured(shader, B,-0.16f + doorOffset, 1.15f, zw+s*0.06f, 0,0,0, 0.01f, 0.08f, 0.01f, texHeliSkid, cMetal);
+    }
+
+    // ═══════════ TAIL BOOM ═══════════
+    drawCylinderTextured(shader, B, 2.30f, 1.48f, 0.0f, 0,0,90.0f, 0.48f, 1.60f, 0.48f, texHeliBody, cBody, 2, 32.0f, glm::vec2(6.0f, 2.0f));
+    drawCylinderTextured(shader, B, 3.50f, 1.54f, 0.0f, 0,0,90.0f, 0.26f, 1.4f, 0.26f, texHeliBody, cBody, 2, 32.0f, glm::vec2(4.0f, 1.5f));
+    drawCylinderTextured(shader, B, 4.70f, 1.57f, 0.0f, 0,0,90.0f, 0.18f, 1.2f, 0.18f, texHeliBody, cBody, 2, 32.0f, glm::vec2(3.0f, 1.2f));
+    drawCubeTextured(shader, B, 3.8f, 1.72f, 0.0f, 0,0,0, 2.4f, 0.03f, 0.03f, texHeliBody, cStripe);
+    drawHalfSphereTextured(shader, B, 5.28f, 1.57f, 0.0f, 0,-90.0f,0, 0.17f, 0.17f, 0.17f, texHeliBody, cBody);
+
+    drawCubeTextured(shader, B, 5.0f, 2.08f, 0.0f, 0,0,-12.0f, 0.05f, 1.0f, 0.55f, texHeliBody, cBody);
+    drawTriPrism(shader, B, 5.0f, 2.65f, 0.0f, 0,0,-12.0f, 0.28f, 0.55f, 0.05f, cBody);
+    drawCubeTextured(shader, B, 5.0f, 1.58f, 0.0f, 0,0,0, 0.50f, 0.05f, 1.9f, texHeliBody, cBody);
+    for (int s : {-1, 1}) {
+        drawTriPrism(shader, B, 5.0f, 1.58f, s*1.10f, s*90.0f,0,0, 0.24f, 0.05f, 0.50f, cBody);
+        drawCubeTextured(shader, B, 5.0f, 1.72f, s*0.94f, 0,0,0, 0.05f, 0.32f, 0.05f, texHeliBody, cBody);
+    }
+
+    // ═══════════ TAIL ROTOR ═══════════
+    drawCylinderTextured(shader, B, 5.10f, 2.38f, 0.14f, 90.0f,0,0, 0.06f, 0.20f, 0.06f, texHeliSkid, cMetal);
+    drawCylinderTextured(shader, B, 5.10f, 2.38f, 0.28f, 0,0,0, 0.10f, 0.04f, 0.10f, texHeliSkid, cMetal);
+    for (int b = 0; b < 3; b++)
+        drawCubeTextured(shader, B, 5.10f, 2.38f, 0.32f, 0,0, b*120.0f + heliTurbineRot*5.0f, 0.85f, 0.05f, 0.02f, texHeliRotor, cBody, 2, 32.0f, glm::vec2(1.0f));
+
+    // ═══════════ MAIN ROTOR ═══════════
+    drawCylinderTextured(shader, B, 0.0f, 2.10f, 0.0f, 0,0,0, 0.09f, 0.60f, 0.09f, texHeliSkid, cMetal);
+    drawCylinderTextured(shader, B, 0.0f, 2.30f, 0.0f, 0,0,0, 0.06f, 0.06f, 0.06f, texHeliSkid, cMetal);
+    drawCylinderTextured(shader, B, 0.0f, 2.36f, 0.0f, 0,0,0, 0.24f, 0.06f, 0.24f, texHeliSkid, cMetal);
+    drawDisc(shader, B, 0.0f, 2.42f, 0.0f, 0.22f, cMetal);
+    for (int b = 0; b < 5; b++) {
+        float a = b * 72.0f + heliTurbineRot;
+        drawCubeTextured(shader, B, 0.0f, 2.40f, 0.0f, 0, a, 0, 7.5f, 0.025f, 0.26f, texHeliRotor, cBody, 2, 32.0f, glm::vec2(5.0f, 1.0f));
+        drawCubeTextured(shader, B, 0.0f, 2.40f, 0.0f, 0, a, 0, 7.8f, 0.02f, 0.18f, texHeliRotor, cStripe, 2, 16.0f, glm::vec2(5.0f, 1.0f));
+    }
+
+    // ═══════════ HIGH-FIDELITY COCKPIT INTERIOR ═══════════
+
+    // === Cabin Floor with metal texture ===
+    drawCubeTextured(shader, B, 0.0f, 0.62f, 0.0f, 0,0,0, 2.8f, 0.04f, 1.6f, texMetalFrame, cInt, 2, 8.0f, glm::vec2(3.0f, 2.0f));
+
+    // === Main Instrument Panel Frame ===
+    drawCubeTextured(shader, B,-1.20f, 1.20f, 0.0f, 0,0,0, 0.04f, 0.38f, 1.50f, texMetalFrame, cDash, 2, 32.0f, glm::vec2(2.0f));
+    // Removed diagonal beam (line 343)
+    drawCubeColored(shader, B,-1.14f, 1.36f, 0.0f, 0,0,0, 0.04f, 0.08f, 1.46f, cDash, 1.0f, 16.0f, 0.1f);
+
+    // === MFD Pilot Screen (left) – Thin cube flat on panel ===
+    shader.setVec3("material.emissive", glm::vec3(0.50f));
+    drawCubeTextured(shader, B, -1.18f, 1.25f, 0.40f, 0,0,0, 0.005f, 0.24f, 0.32f, texHeliMFD, cWhite, 1, 4.0f, glm::vec2(1.0f));
+    shader.setVec3("material.emissive", glm::vec3(0.0f));
+    drawCubeColored(shader, B,-1.22f, 1.25f, 0.40f, 0,0,0, 0.01f, 0.26f, 0.34f, cDash, 1.0f, 16.0f, 0.1f);
+ 
+    // === MFD Copilot Screen (right) – Thin cube flat on panel ===
+    shader.setVec3("material.emissive", glm::vec3(0.50f));
+    drawCubeTextured(shader, B, -1.18f, 1.25f,-0.40f, 0,0,0, 0.005f, 0.24f, 0.32f, texHeliMFD, cWhite, 1, 4.0f, glm::vec2(1.0f));
+    shader.setVec3("material.emissive", glm::vec3(0.0f));
+    drawCubeColored(shader, B,-1.22f, 1.25f,-0.40f, 0,0,0, 0.01f, 0.26f, 0.34f, cDash, 1.0f, 16.0f, 0.1f);
+ 
+    // === Center Radar/Systems Display – Thin cube flat on panel ===
+    shader.setVec3("material.emissive", glm::vec3(0.40f, 0.45f, 0.50f));
+    drawCubeTextured(shader, B, -1.18f, 1.20f, 0.0f, 0,0,0, 0.005f, 0.20f, 0.24f, texHeliRadar, cWhite, 1, 4.0f, glm::vec2(1.0f));
+    shader.setVec3("material.emissive", glm::vec3(0.0f));
+    drawCubeColored(shader, B,-1.22f, 1.20f, 0.0f, 0,0,0, 0.01f, 0.22f, 0.26f, cDash, 1.0f, 16.0f, 0.1f);
+
+    // === Analog Gauge Cluster Row ===
+    for (int g = 0; g < 6; g++) {
+        float gz2 = -0.50f + g * 0.20f;
+        drawCylinder(shader, B,-1.23f, 1.05f, gz2, 90.0f,0,0, 0.06f, 0.012f, 0.06f);
+        glm::vec3 gCol = (g%3 == 0) ? cScreen : (g%3 == 1) ? cScrBl : cScrAmb;
+        shader.setVec3("material.emissive", gCol * 0.35f);
+        drawCylinder(shader, B,-1.23f, 1.05f, gz2, 90.0f,0,0, 0.046f, 0.013f, 0.046f);
+        shader.setVec3("material.emissive", glm::vec3(0.0f));
+    }
+
+    // === Warning/Status lights (engine, rotor, fuel) ===
+    for (int i = 0; i < 5; i++) {
+        float lz2 = -0.32f + i * 0.16f;
+        glm::vec3 lc2 = (i == 2) ? glm::vec3(1.0f, 0.2f, 0.0f) : glm::vec3(0.2f, 1.0f, 0.2f);
+        shader.setVec3("material.emissive", lc2 * 0.8f);
+        drawCubeColored(shader, B,-1.22f, 0.90f, lz2, 0,0,0, 0.015f, 0.02f, 0.04f, lc2, 1.0f, 4.0f, 0.05f);
+        shader.setVec3("material.emissive", glm::vec3(0.0f));
+    }
+
+    // === Dual Steering Sticks on a Shared Center Block ===
+    {
+        // Shared wide base block
+        drawCubeColored(shader, B, -0.62f, 0.68f, 0.0f, 0,0,0, 0.22f, 0.12f, 1.10f, cDash, 1.0f, 16.0f, 0.1f);
+        
+        for (float sz : {-0.12f, 0.12f}) { // Mounted together on center console
+            drawCubeTextured(shader, B,-0.62f, 0.88f, sz, -12.0f,0,0, 0.045f, 0.36f, 0.045f, texMetalFrame, cMetal, 2, 4.0f, glm::vec2(0.2f, 1.0f));
+            drawCubeTextured(shader, B,-0.60f, 1.07f, sz, 0,0,0, 0.060f, 0.060f, 0.28f, texMetalFrame, cMetal, 2, 4.0f, glm::vec2(0.5f));
+            for (int g : {-1, 1})
+                drawCubeColored(shader, B,-0.60f, 1.07f, sz + g*0.14f, 0,0,0, 0.065f, 0.065f, 0.08f, cRubber, 1.0f, 4.0f, 0.02f);
+        }
+    }
+
+    // === Center Pedestal Console Cleanup ===
+    drawCubeTextured(shader, B,-0.50f, 0.80f, 0.0f, 0,0,0, 0.50f, 0.32f, 0.30f, texDarkPlastic, cDash, 2, 8.0f, glm::vec2(1.0f));
+    drawCylinder(shader, B,-0.34f, 0.99f, 0.0f, 0,0,0, 0.04f, 0.04f, 0.04f);
+    // Removed red-green cubes and levers (lines 405-410)
+    for (int k = 0; k < 3; k++)
+        drawCylinder(shader, B,-0.58f, 0.88f, -0.10f + k*0.10f, 0,0,0, 0.025f, 0.015f, 0.025f);
+
+    // === Overhead Systems/Emergency Panel ===
+    drawCubeTextured(shader, B,-0.20f, 1.74f, 0.0f, 0,0,0, 1.30f, 0.03f, 0.90f, texDarkPlastic, cDash, 2, 4.0f, glm::vec2(2.0f, 1.0f));
+    for (int r = 0; r < 5; r++)
+        for (int c = 0; c < 8; c++) {
+            float swr = -0.80f + r * 0.38f;
+            float swc = -0.34f + c * 0.10f;
+            glm::vec3 swColor = ((r + c) % 3 == 0) ? glm::vec3(0.9f,0.9f,0.9f) : glm::vec3(0.3f,0.3f,0.3f);
+            drawCubeColored(shader, B, swr, 1.77f, swc, 0,0,0, 0.028f, 0.020f, 0.032f, swColor, 1.0f, 8.0f, 0.1f);
+        }
+
+    // === Pilot Headset on hook ===
+    drawCylinder(shader, B,-0.90f, 1.55f,-0.76f, 0.0f,0,90.0f, 0.06f, 0.28f, 0.06f);
+    drawCylinder(shader, B,-0.90f, 1.55f,-0.68f, 90.0f,0,0, 0.06f, 0.20f, 0.06f);
+    drawCylinder(shader, B,-0.90f, 1.55f,-0.94f, 90.0f,0,0, 0.06f, 0.20f, 0.06f);
+
+    // Interior fully instrumented - no placeholders needed
+
+    // ═══════════ SEATS ═══════════
+    for (int s : {-1, 1}) {
+        float sz = s * 0.36f;
+        drawCubeTextured(shader, B, -0.42f, 0.68f, sz, 0,0,0, 0.50f, 0.05f, 0.50f, texChairFabric, cSeat, 2, 8.0f, glm::vec2(2.0f));
+        drawHalfSphere(shader, B,-0.42f, 0.72f, sz, 180.0f,0,0, 0.22f, 0.04f, 0.22f, cSeat);
+        drawCubeTextured(shader, B, -0.18f, 1.04f, sz, 0.0f,0,0, 0.05f, 0.68f, 0.46f, texChairFabric, cSeat, 2, 8.0f, glm::vec2(1.0f, 2.0f));
+        drawCubeTextured(shader, B, -0.18f, 1.44f, sz, 0.0f,0,0, 0.04f, 0.12f, 0.24f, texChairFabric, cSeat, 2, 8.0f, glm::vec2(1.0f));
+        drawCubeTextured(shader, B, -0.42f, 0.84f, sz+s*0.24f, 0,0,0, 0.38f, 0.035f, 0.04f, texChairFabric, cSeat, 2, 8.0f, glm::vec2(1.0f));
+    }
+    // Rear passenger bench (3-seat)
+    drawCubeTextured(shader, B, 0.80f, 0.68f, 0.0f, 0,0,0, 0.52f, 0.05f, 1.50f, texChairFabric, cSeat, 2, 8.0f, glm::vec2(2.0f, 4.0f));
+    drawCubeTextured(shader, B, 1.02f, 1.04f, 0.0f, 0.0f,0,0, 0.05f, 0.68f, 1.50f, texChairFabric, cSeat, 2, 8.0f, glm::vec2(1.0f, 4.0f));
+    for (float pz : {-0.50f, 0.0f, 0.50f})
+        drawCubeTextured(shader, B, 1.04f, 1.44f, pz, 0.0f,0,0, 0.04f, 0.12f, 0.24f, texChairFabric, cSeat, 2, 8.0f, glm::vec2(1.0f));
+}
+
+
+
+
+
 
 
 void drawRunway(Shader& shader)
@@ -352,8 +613,14 @@ void drawTerminalBuilding(Shader& shader)
         float ibY = bH;
         float ibCY = GND + ibY * 0.5f;
 
-        drawCubeTextured(shader, I, bodyCX, GND+bH-0.10f, cz, 0,0,0,
-                        bodyDX - 0.02f, 0.18f, ibZ, texCeil, cwall, 2, SH_WALL, glm::vec2((bodyDX-0.02f)/2.0f, ibZ/2.0f));
+        float holeX = 16.5f;
+        float holeZ = 13.0f;
+        float holeW = 5.5f;
+        float holeD = 2.8f;
+
+        drawCeilingWithHole(shader, I, bodyCX, GND+bH-0.10f, cz,
+                            bodyDX - 0.02f, 0.18f, ibZ, texCeil, cwall, SH_WALL, 2.0f,
+                            holeX, holeZ, holeW, holeD);
 
         drawCubeTextured(shader, I, bodyCX, GND+0.27f, cz, 0,0,0,
                         bodyDX - 0.02f, 0.08f, ibZ, texFloor, glm::vec3(1.0f), 2, SH_WALL,
@@ -1105,9 +1372,13 @@ void drawTerminalBuilding(Shader& shader)
         }
     }
 
-    drawCubeTextured(shader, I, cx, yTop+0.22f, cz, 0,0,0,
-                    bD+0.6f, 0.40f, bW+0.6f, texConcrete, conc, 2, SH_CONC,
-                    glm::vec2((bD+0.6f)/4.0f, (bW+0.6f)/4.0f));
+    float rholeX = 16.5f;
+    float rholeZ = 13.0f;
+    float rholeW = 5.5f;
+    float rholeD = 2.8f;
+    drawCeilingWithHole(shader, I, cx, yTop+0.22f, cz,
+                        bD+0.6f, 0.40f, bW+0.6f, texConcrete, conc, SH_CONC, 4.0f,
+                        rholeX, rholeZ, rholeW, rholeD);
     drawCubeTextured(shader, I, fX -0.16f, yTop+0.67f, cz, 0,0,0, 0.32f,0.50f,bW+0.7f,texWall,cwall,2,SH_WALL,glm::vec2((bW+0.7f)/2.0f, 0.25f));
     drawCubeTextured(shader, I, bkX+0.16f, yTop+0.67f, cz, 0,0,0, 0.32f,0.50f,bW+0.7f,texWall,cwall,2,SH_WALL,glm::vec2((bW+0.7f)/2.0f, 0.25f));
     for (int s:{-1,1})
@@ -1289,7 +1560,57 @@ void drawTerminalBuilding(Shader& shader)
         float intFloor = GND + 0.08f;
         float intZmax  = 14.50f;          
         float zoneSecX = 22.00f;        
-        float zoneLobX = 32.00f;          
+        float zoneLobX = 32.00f;      
+
+        auto drawStaticBackpack = [&](glm::mat4 M, float x, float y, float z, float angle) {
+            glm::vec3 bpBody = glm::vec3(0.25f, 0.30f, 0.35f);
+            glm::vec3 bpDark = bpBody * 0.7f;
+            glm::vec3 bpAccent = glm::vec3(0.45f, 0.15f, 0.10f);
+            glm::vec3 strapC = glm::vec3(0.20f, 0.22f, 0.25f);
+            float rad = glm::radians(angle);
+            float sa = sin(rad), ca = cos(rad);
+
+            // Main body
+            drawCubeTextured(shader, M, x, y+0.12f, z, 0,angle,0,
+                            0.16f, 0.24f, 0.10f, texBackpack, bpBody, 2, 4.0f, glm::vec2(1.0f));
+
+            // Top flap (rounded look via slightly tilted cube)
+            drawCubeTextured(shader, M, x, y+0.26f, z, 5.0f,angle,0,
+                            0.17f, 0.04f, 0.11f, texBackpack, bpDark, 2, 4.0f, glm::vec2(0.8f));
+
+            // Front pocket
+            float fpOff = 0.055f;
+            drawCubeTextured(shader, M, x - fpOff*sa, y+0.08f, z - fpOff*ca, 0,angle,0,
+                            0.12f, 0.14f, 0.03f, texBackpack, bpAccent, 2, 4.0f, glm::vec2(0.6f));
+            // Pocket zipper line
+            drawCubeColored(shader, M, x - fpOff*sa, y+0.12f, z - fpOff*ca, 0,angle,0,
+                            0.10f, 0.005f, 0.031f, strapC, 1.0f, 16.0f, 0.3f);
+
+            // Shoulder straps (two curved strips on the back)
+            float stOff = 0.055f;
+            for (int s : {-1, 1}) {
+                float sx = x + s * 0.06f * ca + stOff * sa;
+                float sz = z - s * 0.06f * sa + stOff * ca;
+                drawCubeTextured(shader, M, sx, y+0.14f, sz, -8.0f,angle,0,
+                                0.025f, 0.20f, 0.015f, texBackpack, strapC, 2, 4.0f, glm::vec2(0.3f, 1.0f));
+            }
+
+            // Top carry handle
+            drawCubeTextured(shader, M, x, y+0.29f, z, 0,angle,0,
+                            0.06f, 0.015f, 0.02f, texBackpack, strapC, 2, 8.0f, glm::vec2(0.3f));
+
+            // Side pockets (small bulges)
+            for (int s : {-1, 1}) {
+                float spx = x + s * 0.085f * ca;
+                float spz = z - s * 0.085f * sa;
+                drawCubeTextured(shader, M, spx, y+0.08f, spz, 0,angle,0,
+                                0.02f, 0.10f, 0.08f, texBackpack, bpDark, 2, 4.0f, glm::vec2(0.4f));
+            }
+
+            // Bottom reinforcement strip
+            drawCubeColored(shader, M, x, y+0.005f, z, 0,angle,0,
+                            0.16f, 0.01f, 0.10f, bpDark*0.6f, 1.0f, 4.0f, 0.05f);
+        };
 
 
         drawCubeColored(shader, I, (bodyFX+zoneSecX)*0.5f, GND+0.05f, cz, 0,0,0,
@@ -1330,7 +1651,9 @@ void drawTerminalBuilding(Shader& shader)
                 drawCubeTextured(shader, I, wX, wCY, zc, 0,0,0,
                                 0.20f, wH, zw, texWall2, partC, 2, SH_WALL, glm::vec2(zw/2.0f, wH/2.0f));
             }
+
             for (int d = 0; d < 3; d++) {
+
                 float dz = doorZ3[d];
                 float hdH = wH - doorH;
                 drawCubeTextured(shader, I, wX, intFloor+doorH+hdH*0.5f, dz, 0,0,0,
@@ -1350,13 +1673,109 @@ void drawTerminalBuilding(Shader& shader)
                 drawCylinder(shader, I, archX, intFloor+archH2*0.5f, dz+archW2, 0,0,0, 0.10f, archH2, 0.10f);
                 drawCubeColored(shader, I, archX, intFloor+archH2+0.05f, dz, 0,0,0,
                                 0.10f, 0.10f, archW2*2.0f+0.12f, darkS, 1.0f, 4.0f, 0.08f);
-                float bltX = wX + 0.60f, bltH = 0.52f;
-                drawCubeColored(shader, I, bltX, intFloor+bltH*0.5f, dz, 0,0,0,
-                                1.40f, bltH, 0.54f, sfram, 1.0f, SH_STEEL, SP_STEEL);
-                drawCubeColored(shader, I, bltX, intFloor+bltH+0.03f, dz, 0,0,0,
-                                1.42f, 0.04f, 0.50f, beltC, 1.0f, 4.0f, 0.05f);
-                drawCubeColored(shader, I, bltX+0.50f, intFloor+bltH*0.5f+0.24f, dz, 0,0,0,
-                                0.46f, bltH+0.48f, 0.58f, darkS, 1.0f, 4.0f, 0.06f);
+                float bltX   = wX + 1.50f;
+                float bltLen = 1.80f;
+                float bltW   = 0.50f;
+                float bltH   = 0.52f;
+                float bltBot = intFloor;
+
+                // ── Solid base chassis (flat on floor) ──
+                drawCubeTextured(shader, I, bltX, bltBot + 0.04f, dz, 0,0,0,
+                                bltLen + 0.10f, 0.08f, bltW + 0.12f,
+                                texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(2.0f, 1.0f));
+
+                // ── Four vertical support legs (Y from floor up) ──
+                for (int lg : {-1, 1}) {
+                    float legZ = dz + lg * (bltW * 0.5f - 0.04f);
+                    for (int le : {-1, 1}) {
+                        float legX = bltX + le * (bltLen * 0.5f - 0.08f);
+                        float legCy = bltBot + 0.08f + (bltH - 0.08f) * 0.5f;
+                        drawCubeTextured(shader, I, legX, legCy, legZ, 0,0,0,
+                                        0.04f, bltH - 0.08f, 0.04f,
+                                        texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(0.3f, 1.0f));
+                    }
+                }
+
+                // ── Horizontal side rails at belt level ──
+                for (int sr : {-1, 1}) {
+                    float railZ = dz + sr * (bltW * 0.5f - 0.01f);
+                    drawCubeTextured(shader, I, bltX, bltBot + bltH + 0.03f, railZ, 0,0,0,
+                                    bltLen, 0.04f, 0.03f,
+                                    texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(bltLen, 0.3f));
+                }
+
+                // ── Rollers at both ends (rotX=90 → cylinder lays along Z = belt width) ──
+                float rollerR = 0.045f;
+                for (int re : {-1, 1}) {
+                    float rolX = bltX + re * (bltLen * 0.5f - 0.02f);
+                    drawCylinderTextured(shader, I, rolX, bltBot + bltH + 0.012f, dz,
+                                         90.0f, 0.0f, 0.0f,
+                                         rollerR, bltW + 0.04f, rollerR,
+                                         texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                }
+
+                // ── Animated belt surface ──
+                float t = (float)glfwGetTime();
+                float beltOff = fmod(t * 0.6f, 2.0f);
+                drawCubeTextured(shader, I, bltX, bltBot + bltH + 0.012f, dz, 0,0,0,
+                                bltLen - 0.08f, 0.025f, bltW - 0.04f,
+                                texConveyerBelt, beltC, 2, 4.0f,
+                                glm::vec2(4.0f, 1.0f), true, 1.0f, glm::vec2(beltOff, 0.0f));
+
+                // ── X-ray scanner arch at back end of belt (grounded to floor) ──
+                float scanX  = bltX + bltLen * 0.5f - 0.22f;
+                float scanH  = bltH + 0.58f;
+                float scanDW = bltW + 0.10f;
+
+                for (int ss : {-1, 1}) {
+                    drawCubeTextured(shader, I, scanX, bltBot + scanH * 0.5f, dz + ss*(scanDW*0.5f), 0,0,0,
+                                    0.44f, scanH, 0.06f,
+                                    texDarkPlastic, darkS, 2, 8.0f, glm::vec2(1.0f));
+                }
+                drawCubeTextured(shader, I, scanX, bltBot + scanH + 0.03f, dz, 0,0,0,
+                                0.44f, 0.06f, scanDW + 0.06f,
+                                texDarkPlastic, darkS, 2, 8.0f, glm::vec2(1.0f));
+                drawCubeTextured(shader, I, scanX + 0.21f, bltBot + scanH * 0.5f, dz, 0,0,0,
+                                0.04f, scanH, scanDW,
+                                texDarkPlastic, darkS, 2, 8.0f, glm::vec2(1.0f));
+
+                // ── Rubber curtain strips (hang from under top beam, at belt height) ──
+                {
+                    float curtX  = scanX - 0.21f;
+                    float flapH  = scanH - bltH - 0.05f;
+                    float flapCy = bltBot + bltH + flapH * 0.5f + 0.02f;
+                    float flapW  = bltW / 7.0f;
+                    for (int strip = -3; strip <= 3; strip++) {
+                        float sz = dz + strip * flapW;
+                        drawCubeColored(shader, I, curtX, flapCy, sz, 0,0,0,
+                                        0.015f, flapH, flapW * 0.85f,
+                                        darkS * 0.55f, 0.88f, 4.0f, 0.02f);
+                    }
+                }
+
+                // ── Agent monitor (on top of scanner, correctly grounded) ──
+                {
+                    float mTopY  = bltBot + scanH + 0.06f;
+                    float mSideZ = dz + scanDW * 0.5f - 0.04f;
+                    drawCubeTextured(shader, I, scanX, mTopY + 0.12f, mSideZ, 0,0,0,
+                                    0.02f, 0.22f, 0.02f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(0.5f));
+                    drawCubeTextured(shader, I, scanX, mTopY + 0.26f, mSideZ, -18.0f,0,0,
+                                    0.025f, 0.17f, 0.22f, texDarkPlastic, darkS, 2, 8.0f, glm::vec2(1.0f));
+                    shader.setVec3("material.emissive", scrBl * 0.45f);
+                    drawCubeColored(shader, I, scanX - 0.015f, mTopY + 0.26f, mSideZ, -18.0f,0,0,
+                                    0.01f, 0.14f, 0.19f, scrBl, 1.0f, 4.0f, 0.05f);
+                    shader.setVec3("material.emissive", glm::vec3(0.0f));
+                }
+
+                // ── Animated backpack along belt ──
+                float cycle = 6.0f;
+                float phase = fmod(t + d * 2.1f, cycle);
+                if (phase < 4.0f) {
+                    float prog = phase / 4.0f;
+                    float bagX = (bltX - bltLen * 0.5f + 0.12f) + prog * (bltLen - 0.24f);
+                    drawStaticBackpack(I, bagX, bltBot + bltH + 0.03f, dz, 90.0f);
+                }
+
             }
             drawCubeColored(shader, I, wX, yTop-0.60f, 0.0f, 0,0,0,
                             0.04f, 1.10f, 0.04f, sfram, 1.0f, SH_STEEL, SP_STEEL);
@@ -1455,17 +1874,19 @@ void drawTerminalBuilding(Shader& shader)
                                 0.06f, 0.02f, 0.10f, scrGn, 1.0f, 4.0f, 0.05f);
                 shader.setVec3("material.emissive", glm::vec3(0.0f));
               
-                setCylI(sfram, SH_STEEL, SP_STEEL);
-                drawCylinder(shader, I, pdX+0.30f, intFloor+0.30f, pdZ, 0,0,0, 0.06f, 0.54f, 0.06f);
-                drawCubeColored(shader, I, pdX+0.30f, intFloor+0.60f, pdZ, 0,0,0,
-                                0.30f, 0.05f, 0.30f, seatA, 1.0f, 8.0f, 0.06f);
+                drawCylinderTextured(shader, I, pdX+0.30f, intFloor+0.30f, pdZ, 0,0,0, 0.06f, 0.54f, 0.06f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+
+                drawCubeTextured(shader, I, pdX+0.30f, intFloor+0.60f, pdZ, 0,0,0,
+                                0.30f, 0.05f, 0.30f, texChairFabric, seatA, 2, 8.0f, glm::vec2(1.0f));
+
             
                 for (int leg = 0; leg < 5; leg++) {
                     float a = leg * 72.0f;
                     float dx = 0.14f * sin(glm::radians(a));
                     float dz2 = 0.14f * cos(glm::radians(a));
-                    drawCubeColored(shader, I, pdX+0.30f+dx, intFloor+0.04f, pdZ+dz2, 0,0,0,
-                                    0.04f, 0.06f, 0.04f, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                    drawCubeTextured(shader, I, pdX+0.30f+dx, intFloor+0.04f, pdZ+dz2, 0,0,0,
+                                    0.04f, 0.06f, 0.04f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+
                 }
             }
         }
@@ -1484,35 +1905,43 @@ void drawTerminalBuilding(Shader& shader)
                 for (int g = 0; g < 6; g++) {
                     float gz = grpZ[g];
                   
-                    drawCubeColored(shader, I, seatX, intFloor+0.38f, gz, 0,0,0,
-                                    0.04f, 0.04f, beamW, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                    drawCubeTextured(shader, I, seatX, intFloor+0.38f, gz, 0,0,0,
+                                    0.04f, 0.04f, beamW, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+
                   
                     for (float lz : {gz-beamW*0.45f, gz, gz+beamW*0.45f}) {
                         setCylI(sfram, SH_STEEL, SP_STEEL);
-                        drawCylinder(shader, I, seatX, intFloor+0.19f, lz, 0,0,0, 0.05f, 0.38f, 0.05f);
-                        drawCubeColored(shader, I, seatX, intFloor+0.02f, lz, 0,0,0,
-                                        0.18f, 0.03f, 0.10f, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                        drawCylinderTextured(shader, I, seatX, intFloor+0.19f, lz, 0,0,0, 0.05f, 0.38f, 0.05f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                        drawCubeTextured(shader, I, seatX, intFloor+0.02f, lz, 0,0,0,
+                                        0.18f, 0.03f, 0.10f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+
                     }
                     for (int s = 0; s < 4; s++) {
                         float sz = gz - 1.2f + s * sSpc;
-                        drawCubeColored(shader, I, seatX, intFloor+0.42f, sz, 0,0,0,
-                                        0.38f, 0.04f, 0.48f, seatShell, 1.0f, 8.0f, 0.07f);
-                        drawCubeColored(shader, I, seatX, intFloor+0.46f, sz, 0,0,0,
-                                        0.32f, 0.04f, 0.42f, cushion, 1.0f, 6.0f, 0.05f);
-                        drawCubeColored(shader, I, seatX+bkDir*0.16f, intFloor+0.72f, sz, 0,0,0,
-                                        0.04f, 0.48f, 0.48f, seatShell, 1.0f, 8.0f, 0.07f);
-                        drawCubeColored(shader, I, seatX+bkDir*0.14f, intFloor+0.72f, sz, 0,0,0,
-                                        0.03f, 0.38f, 0.40f, cushion, 1.0f, 6.0f, 0.05f);
+                        drawCubeTextured(shader, I, seatX, intFloor+0.42f, sz, 0,0,0,
+                                        0.38f, 0.04f, 0.48f, texDarkPlastic, seatShell, 2, 8.0f, glm::vec2(1.0f));
+
+                        drawCubeTextured(shader, I, seatX, intFloor+0.46f, sz, 0,0,0,
+                                        0.32f, 0.04f, 0.42f, texChairFabric, cushion, 2, 8.0f, glm::vec2(1.0f));
+
+                        drawCubeTextured(shader, I, seatX+bkDir*0.16f, intFloor+0.72f, sz, 0,0,0,
+                                        0.04f, 0.48f, 0.48f, texDarkPlastic, seatShell, 2, 8.0f, glm::vec2(1.0f));
+
+                        drawCubeTextured(shader, I, seatX+bkDir*0.14f, intFloor+0.72f, sz, 0,0,0,
+                                        0.03f, 0.38f, 0.40f, texChairFabric, cushion, 2, 8.0f, glm::vec2(1.0f));
+
                         for (int ar : {-1, 1})
-                            drawCubeColored(shader, I, seatX, intFloor+0.52f, sz+(float)ar*0.26f, 0,0,0,
-                                            0.26f, 0.03f, 0.03f, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                            drawCubeTextured(shader, I, seatX, intFloor+0.52f, sz+(float)ar*0.26f, 0,0,0,
+                                            0.26f, 0.03f, 0.03f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+
                     }
 
                     float chgZ = gz + beamW * 0.5f + 0.10f;
-                    drawCubeColored(shader, I, seatX, intFloor+0.50f, chgZ, 0,0,0,
-                                    0.12f, 0.04f, 0.12f, sfram, 1.0f, SH_STEEL, SP_STEEL);
-                    drawCubeColored(shader, I, seatX, intFloor+0.40f, chgZ, 0,0,0,
-                                    0.08f, 0.16f, 0.08f, darkS, 1.0f, 4.0f, 0.06f);
+                    drawCubeTextured(shader, I, seatX, intFloor+0.50f, chgZ, 0,0,0,
+                                    0.12f, 0.04f, 0.12f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                    drawCubeTextured(shader, I, seatX, intFloor+0.40f, chgZ, 0,0,0,
+                                    0.08f, 0.16f, 0.08f, texDarkPlastic, darkS, 2, 4.0f, glm::vec2(1.0f));
+
 
                     shader.setVec3("material.emissive", scrGn * 0.40f);
                     drawCubeColored(shader, I, seatX-0.05f, intFloor+0.44f, chgZ, 0,0,0,
@@ -1826,43 +2255,45 @@ void drawTerminalBuilding(Shader& shader)
                     float ang = leg * 72.0f;
                     float dx = 0.18f * sin(glm::radians(ang));
                     float dz = 0.18f * cos(glm::radians(ang));
-                    drawCubeColored(shader, I, chX+dx*0.5f, intFloor+0.03f, chZ+dz*0.5f, 0,ang,0,
-                                    0.03f, 0.03f, 0.18f, sfram, 1.0f, SH_STEEL, SP_STEEL);
-                    setCylI(darkS, 4.0f, 0.06f);
-                    drawCylinder(shader, I, chX+dx, intFloor+0.025f, chZ+dz, 0,0,
-                                 glm::radians(90.0f), 0.02f, 0.02f, 0.02f);
+                    drawCubeTextured(shader, I, chX+dx*0.5f, intFloor+0.03f, chZ+dz*0.5f, 0,ang,0,
+                                    0.03f, 0.03f, 0.18f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                    drawCylinderTextured(shader, I, chX+dx, intFloor+0.025f, chZ+dz, 0,0,
+                                 glm::radians(90.0f), 0.02f, 0.02f, 0.02f, texDarkPlastic, darkS, 2, 4.0f, glm::vec2(1.0f));
+
                 }
-                setCylI(sfram, SH_STEEL, SP_STEEL);
-                drawCylinder(shader, I, chX, intFloor+0.16f, chZ, 0,0,0, 0.03f, 0.26f, 0.03f);
-                setCylI(sfram, SH_STEEL, SP_STEEL);
-                drawCylinder(shader, I, chX, intFloor+0.25f, chZ, 0,0,0, 0.04f, 0.14f, 0.04f);
-                drawCubeColored(shader, I, chX, intFloor+0.35f, chZ, 0,0,0,
-                                0.20f, 0.03f, 0.20f, darkS, 1.0f, 4.0f, 0.06f);
-                drawCubeColored(shader, I, chX, intFloor+0.40f, chZ, 0,0,0,
-                                0.36f, 0.06f, 0.38f, seatA, 1.0f, 8.0f, 0.06f);
+                drawCylinderTextured(shader, I, chX, intFloor+0.16f, chZ, 0,0,0, 0.03f, 0.26f, 0.03f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                drawCylinderTextured(shader, I, chX, intFloor+0.25f, chZ, 0,0,0, 0.04f, 0.14f, 0.04f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                drawCubeTextured(shader, I, chX, intFloor+0.35f, chZ, 0,0,0,
+                                0.20f, 0.03f, 0.20f, texDarkPlastic, darkS, 2, 4.0f, glm::vec2(1.0f));
+
+                drawCubeTextured(shader, I, chX, intFloor+0.40f, chZ, 0,0,0,
+                                0.36f, 0.06f, 0.38f, texChairFabric, seatA, 2, 8.0f, glm::vec2(1.0f));
                 drawHalfSphere(shader, I, chX-0.16f, intFloor+0.41f, chZ, 0,0,0,
                                0.04f, 0.025f, 0.18f, seatA);
-                drawCubeColored(shader, I, chX+0.18f, intFloor+0.55f, chZ, 0,0,0,
-                                0.03f, 0.26f, 0.04f, sfram, 1.0f, SH_STEEL, SP_STEEL);
-                drawCubeColored(shader, I, chX+0.20f, intFloor+0.68f, chZ, 0,0,0,
-                                0.04f, 0.36f, 0.34f, seatA, 1.0f, 8.0f, 0.06f);
+                drawCubeTextured(shader, I, chX+0.18f, intFloor+0.55f, chZ, 0,0,0,
+                                0.03f, 0.26f, 0.04f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                drawCubeTextured(shader, I, chX+0.20f, intFloor+0.68f, chZ, 0,0,0,
+                                0.04f, 0.36f, 0.34f, texChairFabric, seatA, 2, 8.0f, glm::vec2(1.0f));
+
                 drawHalfSphere(shader, I, chX+0.17f, intFloor+0.62f, chZ, 180,0,0,
                                0.03f, 0.06f, 0.14f, seatA);
-                drawCubeColored(shader, I, chX+0.20f, intFloor+0.92f, chZ, 0,0,0,
-                                0.04f, 0.10f, 0.22f, headrst, 1.0f, 8.0f, 0.06f);
+                drawCubeTextured(shader, I, chX+0.20f, intFloor+0.92f, chZ, 0,0,0,
+                                0.04f, 0.10f, 0.22f, texDarkPlastic, headrst, 2, 8.0f, glm::vec2(1.0f));
                 drawHalfSphere(shader, I, chX+0.17f, intFloor+0.92f, chZ, 180,0,0,
                                0.02f, 0.04f, 0.10f, headrst);
                 for (int hp : {-1, 1})
-                    drawCubeColored(shader, I, chX+0.20f, intFloor+0.86f, chZ+hp*0.08f, 0,0,0,
-                                    0.02f, 0.04f, 0.02f, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                    drawCubeTextured(shader, I, chX+0.20f, intFloor+0.86f, chZ+hp*0.08f, 0,0,0,
+                                    0.02f, 0.04f, 0.02f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+
                 for (int s : {-1, 1}) {
                     float armZ = chZ + s * 0.20f;
-                    drawCubeColored(shader, I, chX+0.08f, intFloor+0.50f, armZ, 0,0,0,
-                                    0.03f, 0.20f, 0.03f, sfram, 1.0f, SH_STEEL, SP_STEEL);
-                    drawCubeColored(shader, I, chX+0.04f, intFloor+0.61f, armZ, 0,0,0,
-                                    0.14f, 0.025f, 0.05f, darkS, 1.0f, 4.0f, 0.06f);
+                    drawCubeTextured(shader, I, chX+0.08f, intFloor+0.50f, armZ, 0,0,0,
+                                    0.03f, 0.20f, 0.03f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                    drawCubeTextured(shader, I, chX+0.04f, intFloor+0.61f, armZ, 0,0,0,
+                                    0.14f, 0.025f, 0.05f, texDarkPlastic, darkS, 2, 4.0f, glm::vec2(1.0f));
                     drawHalfSphere(shader, I, chX+0.04f, intFloor+0.624f, armZ, 0,0,0,
                                    0.07f, 0.008f, 0.025f, darkS);
+
                 }
 
                 float acX = ckX + 0.28f, acZ = az - 0.18f;
@@ -2002,10 +2433,10 @@ void drawTerminalBuilding(Shader& shader)
                 drawCubeColored(shader, I, infoX-0.04f, intFloor+3.10f, cz, 0,0,0,
                                 0.03f, 0.35f, 1.40f, signFg, 1.0f, 4.0f, 0.05f);
                 shader.setVec3("material.emissive", glm::vec3(0.0f));
-                setCylI(sfram, SH_STEEL, SP_STEEL);
-                drawCylinder(shader, I, infoX+0.10f, intFloor+0.26f, cz+0.10f, 0,0,0, 0.04f, 0.46f, 0.04f);
-                drawCubeColored(shader, I, infoX+0.10f, intFloor+0.52f, cz+0.10f, 0,0,0,
-                                0.30f, 0.05f, 0.30f, seatA, 1.0f, 8.0f, 0.06f);
+                drawCylinderTextured(shader, I, infoX+0.10f, intFloor+0.26f, cz+0.10f, 0,0,0, 0.04f, 0.46f, 0.04f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                drawCubeTextured(shader, I, infoX+0.10f, intFloor+0.52f, cz+0.10f, 0,0,0,
+                                0.30f, 0.05f, 0.30f, texChairFabric, seatA, 2, 8.0f, glm::vec2(1.0f));
+
             }
 
             {
@@ -2117,27 +2548,55 @@ void drawTerminalBuilding(Shader& shader)
                 float bchZ4[3] = {-6.5f, -3.5f, -0.5f};
                 for (int b = 0; b < 3; b++) {
                     float bz = bchZ4[b];
-                    drawCubeColored(shader, I, bchX, intFloor+0.36f, bz, 0,0,0,
-                                    0.04f, 0.04f, 2.40f, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                    drawCubeTextured(shader, I, bchX, intFloor+0.38f, bz, 0,0,0,
+                                    0.04f, 0.04f, 2.40f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
                     for (float lz : {bz-0.90f, bz, bz+0.90f}) {
-                        setCylI(sfram, SH_STEEL, SP_STEEL);
-                        drawCylinder(shader, I, bchX, intFloor+0.17f, lz, 0,0,0, 0.05f, 0.34f, 0.05f);
-                        drawCubeColored(shader, I, bchX, intFloor+0.02f, lz, 0,0,0,
-                                        0.16f, 0.03f, 0.08f, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                        drawCylinderTextured(shader, I, bchX, intFloor+0.19f, lz, 0,0,0, 0.05f, 0.34f, 0.05f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+                        drawCubeTextured(shader, I, bchX, intFloor+0.02f, lz, 0,0,0,
+                                        0.16f, 0.03f, 0.08f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
                     }
+
                     for (int s = -1; s <= 1; s++) {
-                        float sz = bz + (float)s * 0.75f;
-                        drawCubeColored(shader, I, bchX, intFloor+0.40f, sz, 0,0,0,
-                                        0.36f, 0.04f, 0.48f, benchShell, 1.0f, 8.0f, 0.07f);
-                        drawCubeColored(shader, I, bchX, intFloor+0.44f, sz, 0,0,0,
-                                        0.30f, 0.03f, 0.40f, benchCush, 1.0f, 6.0f, 0.05f);
-                        drawCubeColored(shader, I, bchX+0.15f, intFloor+0.68f, sz, 0,0,0,
-                                        0.04f, 0.44f, 0.48f, benchShell, 1.0f, 8.0f, 0.07f);
-                        drawCubeColored(shader, I, bchX+0.13f, intFloor+0.68f, sz, 0,0,0,
-                                        0.03f, 0.36f, 0.40f, benchCush, 1.0f, 6.0f, 0.05f);
+                        float sz = bz + (float)s * 0.80f;
+                        drawCubeTextured(shader, I, bchX, intFloor+0.42f, sz, 0,0,0,
+                                        0.38f, 0.04f, 0.48f, texDarkPlastic, benchShell, 2, 8.0f, glm::vec2(1.0f));
+                        drawCubeTextured(shader, I, bchX, intFloor+0.46f, sz, 0,0,0,
+                                        0.32f, 0.04f, 0.42f, texChairFabric, benchCush, 2, 8.0f, glm::vec2(1.0f));
+                        drawCubeTextured(shader, I, bchX-0.16f, intFloor+0.72f, sz, 0,0,0,
+                                        0.04f, 0.48f, 0.48f, texDarkPlastic, benchShell, 2, 8.0f, glm::vec2(1.0f));
+                        drawCubeTextured(shader, I, bchX-0.14f, intFloor+0.72f, sz, 0,0,0,
+                                        0.03f, 0.38f, 0.40f, texChairFabric, benchCush, 2, 8.0f, glm::vec2(1.0f));
                         for (int ar : {-1, 1})
-                            drawCubeColored(shader, I, bchX, intFloor+0.50f, sz+ar*0.26f, 0,0,0,
-                                            0.24f, 0.03f, 0.03f, sfram, 1.0f, SH_STEEL, SP_STEEL);
+                            drawCubeTextured(shader, I, bchX, intFloor+0.52f, sz+ar*0.26f, 0,0,0,
+                                            0.26f, 0.03f, 0.03f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(1.0f));
+
+                    }
+                }
+
+            }
+
+            {
+                // Standalone Bag Rack
+                float rx = 34.0f, rz = 2.5f;
+                float rH = 0.90f;
+                float rW = 0.60f, rL = 2.00f;
+                for (int sh = 0; sh < 3; sh++) {
+                    float sy = intFloor + 0.15f + sh * 0.34f;
+                    drawCubeTextured(shader, I, rx, sy, rz, 0,0,0,
+                                     rW, 0.04f, rL, texBagRest, sfram, 2, 16.0f, glm::vec2(rW*2.0f, rL*2.0f));
+                }
+                
+                drawStaticBackpack(I, rx - 0.1f, intFloor + 0.15f + 1 * 0.34f + 0.02f, rz + 0.3f, 25.0f);
+                drawStaticBackpack(I, rx + 0.1f, intFloor + 0.15f + 2 * 0.34f + 0.02f, rz - 0.4f, -15.0f);
+                drawStaticBackpack(I, rx, intFloor + 0.15f + 0 * 0.34f + 0.02f, rz, 80.0f);
+
+                for (int c : {-1, 1}) {
+
+                    for (int d : {-1, 1}) {
+                        float cx = rx + c * (rW*0.5f - 0.04f);
+                        float cz = rz + d * (rL*0.5f - 0.04f);
+                        drawCylinderTextured(shader, I, cx, intFloor + rH*0.5f, cz, 0,0,0,
+                                             0.04f, rH, 0.04f, texMetalFrame, sfram, 2, SH_STEEL, glm::vec2(0.5f, 2.0f));
                     }
                 }
             }
@@ -2184,6 +2643,111 @@ void drawTerminalBuilding(Shader& shader)
                 drawCubeColored(shader, I, mpX-0.03f, intFloor+3.10f, mpZ, 0,0,0,
                                 0.02f, 0.14f, 0.80f, signFg, 1.0f, 4.0f, 0.05f);
                 shader.setVec3("material.emissive", glm::vec3(0.0f));
+            }
+
+            {
+                // Straight staircase in Zone 3, beside the right side wall (+Z)
+                // Zone 3 X range: bodyFX(12.76) to zoneSecX(22.0)
+                // Right wall Z ~ 14.7
+                float stZcenter = 13.2f;  // stair center Z (beside +Z wall)
+                float stWidth   = 2.0f;   // stair width in Z
+                float fl0 = GND + 0.08f;
+                float fl1 = yTop + 0.22f;
+                float totalH = fl1 - fl0;
+
+                glm::vec3 stepCol   = {0.80f, 0.81f, 0.84f};
+                glm::vec3 railGlass = {0.1f, 0.4f, 0.7f};
+                glm::vec3 railCol   = {0.4f, 0.42f, 0.45f};
+                glm::vec3 stringer  = {0.30f, 0.30f, 0.32f};
+
+                // Staircase runs from X=14.0 to X=19.0 (5m run)
+                float stXstart = 14.0f;
+                float stXend   = 19.0f;
+                float stRun    = stXend - stXstart;
+                int nSteps = 22;
+
+                // Stringers (side beams)
+                for (int s : {-1, 1}) {
+                    float sz = stZcenter + s * (stWidth * 0.5f);
+                    // Angled stringer beam
+                    float midX = (stXstart + stXend) * 0.5f;
+                    float midY = (fl0 + fl1) * 0.5f;
+                    float ang = glm::degrees(atan2(totalH, stRun));
+                    float len = sqrtf(stRun * stRun + totalH * totalH);
+                    drawCubeColored(shader, I, midX, midY, sz, 0,0,-ang,
+                                    len, 0.08f, 0.08f, stringer, 1.0f, 32.0f, 0.3f);
+                }
+
+                // Individual steps
+                for (int i = 0; i <= nSteps; i++) {
+                    float t  = (float)i / nSteps;
+                    float px = stXstart + t * stRun;
+                    float py = fl0 + t * totalH;
+                    drawCubeTextured(shader, I, px, py, stZcenter, 0,0,0,
+                                     0.28f, 0.06f, stWidth, texFloor, stepCol, 2, 8.0f,
+                                     glm::vec2(0.14f, stWidth / 2.0f));
+                }
+
+                // Glass railing on the open side (lower-Z side)
+                float railZ = stZcenter - stWidth * 0.5f - 0.04f;
+                for (int i = 0; i <= 6; i++) {
+                    float t  = (float)i / 6;
+                    float px = stXstart + t * stRun;
+                    float py = fl0 + t * totalH;
+                    // Glass panel
+                    glDepthMask(GL_FALSE);
+                    drawCubeColored(shader, I, px, py + 0.5f, railZ, 0,0,0,
+                                    stRun / 6.0f, 1.0f, 0.04f, railGlass, 0.5f, 32.0f, 0.2f);
+                    glDepthMask(GL_TRUE);
+                    // Vertical post
+                    drawCylinder(shader, I, px, py + 0.5f, railZ, 0,0,0, 0.03f, 1.0f, 0.03f);
+                    // Top handrail
+                    drawCubeColored(shader, I, px, py + 1.02f, railZ, 0,0,0,
+                                    stRun / 6.0f, 0.04f, 0.06f, railCol, 1.0f, 16.0f, 0.3f);
+                }
+
+                // Wall-side handrail (on +Z wall side)
+                float wallRailZ = stZcenter + stWidth * 0.5f + 0.04f;
+                for (int i = 0; i <= 6; i++) {
+                    float t  = (float)i / 6;
+                    float px = stXstart + t * stRun;
+                    float py = fl0 + t * totalH;
+                    drawCubeColored(shader, I, px, py + 1.02f, wallRailZ, 0,0,0,
+                                    stRun / 6.0f, 0.04f, 0.06f, railCol, 1.0f, 16.0f, 0.3f);
+                }
+
+                // Roof shaft safety railing (around the hole)
+                // Hole at X=16.5, Z=13.0, W=5.5, D=2.8
+                // Edges: X 13.75..19.25, Z 11.6..14.4
+                float shafty = fl1 + 0.5f;
+                glDepthMask(GL_FALSE);
+                drawCubeColored(shader, I, 16.5f, shafty, 11.6f, 0,0,0, 5.5f, 1.0f, 0.05f, railGlass, 0.6f, 32.0f, 0.2f);
+                drawCubeColored(shader, I, 13.75f, shafty, 13.0f, 0,0,0, 0.05f, 1.0f, 2.8f, railGlass, 0.6f, 32.0f, 0.2f);
+                drawCubeColored(shader, I, 19.25f, shafty, 13.0f, 0,0,0, 0.05f, 1.0f, 2.8f, railGlass, 0.6f, 32.0f, 0.2f);
+                glDepthMask(GL_TRUE);
+                drawCubeColored(shader, I, 16.5f, shafty+0.5f, 11.6f, 0,0,0, 5.5f, 0.06f, 0.08f, railCol, 1.0f, 16.0f, 0.2f);
+                drawCubeColored(shader, I, 13.75f, shafty+0.5f, 13.0f, 0,0,0, 0.08f, 0.06f, 2.8f, railCol, 1.0f, 16.0f, 0.2f);
+                drawCubeColored(shader, I, 19.25f, shafty+0.5f, 13.0f, 0,0,0, 0.08f, 0.06f, 2.8f, railCol, 1.0f, 16.0f, 0.2f);
+
+                // Roof Perimeter Railing
+                float pY = yTop + 0.22f + 0.5f;
+                float rH = 1.0f;
+                float pwX = (bkX - fX) + 0.6f;
+                float pwZ = 30.6f;
+                glDepthMask(GL_FALSE);
+                drawCubeColored(shader, I, cx, pY, 15.3f, 0,0,0, pwX, rH, 0.05f, railGlass, 0.4f, 32.0f, 0.2f);
+                drawCubeColored(shader, I, cx, pY, -15.3f, 0,0,0, pwX, rH, 0.05f, railGlass, 0.4f, 32.0f, 0.2f);
+                drawCubeColored(shader, I, bkX+0.3f, pY, 0.0f, 0,0,0, 0.05f, rH, pwZ, railGlass, 0.4f, 32.0f, 0.2f);
+                drawCubeColored(shader, I, fX-0.3f, pY, 0.0f, 0,0,0, 0.05f, rH, pwZ, railGlass, 0.4f, 32.0f, 0.2f);
+                glDepthMask(GL_TRUE);
+
+                drawCubeColored(shader, I, cx, pY+0.5f, 15.3f, 0,0,0, pwX, 0.06f, 0.08f, railCol, 1.0f, 16.0f, 0.2f);
+                drawCubeColored(shader, I, cx, pY+0.5f, -15.3f, 0,0,0, pwX, 0.06f, 0.08f, railCol, 1.0f, 16.0f, 0.2f);
+                drawCubeColored(shader, I, bkX+0.3f, pY+0.5f, 0.0f, 0,0,0, 0.08f, 0.06f, pwZ, railCol, 1.0f, 16.0f, 0.2f);
+                drawCubeColored(shader, I, fX-0.3f, pY+0.5f, 0.0f, 0,0,0, 0.08f, 0.06f, pwZ, railCol, 1.0f, 16.0f, 0.2f);
+
+                // Helicopter – dynamically positioned via heliX/Y/Z/heliYaw globals
+                drawHelicopter(shader, I, heliX, heliY, heliZ, heliYaw);
             }
 
             //washroom
@@ -2351,15 +2915,17 @@ void drawTerminalBuilding(Shader& shader)
                                         0.022f, 0.022f, 0.012f, glm::vec3(0.75f, 0.72f, 0.70f), 1.0f, 48.0f, 0.35f);
 
                         
-                        drawCylinderTextured(shader, I, stCX, intFloor + 0.16f, stallMidZ + 0.32f, 0,0,0,
-                                             0.30f, 0.22f, 0.34f, txPorce, porcTint, 2, 56.0f,
-                                             glm::vec2(1.5f, 0.85f));
-                        drawCylinderTextured(shader, I, stCX, intFloor + 0.29f, stallMidZ + 0.32f, 0,0,0,
-                                             0.34f, 0.14f, 0.40f, txPorce, porcTint, 2, 56.0f,
-                                             glm::vec2(1.7f, 0.55f));
-                        drawCylinderTextured(shader, I, stCX, intFloor + 0.405f, stallMidZ + 0.32f, 0,0,0,
-                                             0.22f, 0.025f, 0.20f, txPorce, glm::vec3(0.72f, 0.78f, 0.82f), 2, 24.0f,
-                                             glm::vec2(1.0f, 0.45f));
+                        // Procedural B-Spline Toilet Bowl Structure (Stretched tapered porcelain base + Bottom floor)
+                        extern void drawToiletSeatBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float scaleY, glm::vec3 color);
+                        extern void drawToiletLidBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float rotX, float scaleY, float scaleXZ, glm::vec3 color);
+                        extern void drawToiletBowlBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float scaleY, glm::vec3 color);
+                        
+                        drawToiletLidBSA(shader, I, stCX, intFloor + 0.02f, stallMidZ + 0.35f, 180.0f, 0.0f, 1.0f, 0.40f, porcTint); // Floor Pan capped physically at the 0.40x taper
+                        drawToiletBowlBSA(shader, I, stCX, intFloor + 0.02f, stallMidZ + 0.35f, 180.0f, 11.0f, porcTint); // Tapered bowl structure scaled to 11.0f (0.44m)
+                        
+                        // Procedural B-Spline Toilet Seat Lid/Ring (Thin black perimeter flush on top + Opened Back Lid)
+                        drawToiletSeatBSA(shader, I, stCX, intFloor + 0.46f, stallMidZ + 0.35f, 180.0f, 1.0f, glm::vec3(0.15f, 0.15f, 0.15f));
+                        drawToiletLidBSA(shader, I, stCX, intFloor + 0.46f, stallMidZ + 0.35f, 180.0f, -95.0f, 1.0f, 1.0f, glm::vec3(0.15f, 0.15f, 0.15f));
                     }
 
 
@@ -3015,41 +3581,45 @@ void drawControlTower(Shader& shader)
                 float ang = leg * 72.0f;
                 float dx = 0.18f * glm::sin(glm::radians(ang));
                 float dz = 0.18f * glm::cos(glm::radians(ang));
-                drawCubeColored(shader,P, dx*0.5f, F+0.03f, dz*0.5f, 0,ang,0,
-                                0.03f, 0.03f, 0.18f, sframC, 1.0f, SH_STEEL, SP_STEEL);
-                setCylCab(darkSC, 4.0f, 0.06f);
-                drawCylinder(shader,P, dx, F+0.025f, dz, 0,0, glm::radians(90.0f),
-                             0.02f, 0.02f, 0.02f);
+                drawCubeTextured(shader,P, dx*0.5f, F+0.03f, dz*0.5f, 0,ang,0,
+                                0.03f, 0.03f, 0.18f, texMetalFrame, sframC, 2, SH_STEEL, glm::vec2(1.0f));
+                drawCylinderTextured(shader,P, dx, F+0.025f, dz, 0,0, glm::radians(90.0f),
+                             0.02f, 0.02f, 0.02f, texDarkPlastic, darkSC, 2, 4.0f, glm::vec2(1.0f));
+
             }
-            setCylCab(sframC, SH_STEEL, SP_STEEL);
-            drawCylinder(shader,P, 0, F+0.16f, 0, 0,0,0, 0.03f, 0.26f, 0.03f);
-            setCylCab(sframC, SH_STEEL, SP_STEEL);
-            drawCylinder(shader,P, 0, F+0.25f, 0, 0,0,0, 0.04f, 0.14f, 0.04f);
-            drawCubeColored(shader,P, 0, F+0.35f, 0, 0,0,0,
-                            0.20f, 0.03f, 0.20f, darkSC, 1.0f, 4.0f, 0.06f);
-            drawCubeColored(shader,P, 0, F+0.40f, 0, 0,0,0,
-                            0.36f, 0.06f, 0.38f, seatAC, 1.0f, 8.0f, 0.06f);
+            drawCylinderTextured(shader,P, 0, F+0.16f, 0, 0,0,0, 0.03f, 0.26f, 0.03f, texMetalFrame, sframC, 2, SH_STEEL, glm::vec2(1.0f));
+            drawCylinderTextured(shader,P, 0, F+0.25f, 0, 0,0,0, 0.04f, 0.14f, 0.04f, texMetalFrame, sframC, 2, SH_STEEL, glm::vec2(1.0f));
+            drawCubeTextured(shader,P, 0, F+0.35f, 0, 0,0,0,
+                            0.20f, 0.03f, 0.20f, texDarkPlastic, darkSC, 2, 4.0f, glm::vec2(1.0f));
+
+            drawCubeTextured(shader,P, 0, F+0.40f, 0, 0,0,0,
+                            0.36f, 0.06f, 0.38f, texChairFabric, seatAC, 2, 8.0f, glm::vec2(1.0f));
+
             drawHalfSphere(shader,P, -0.16f, F+0.41f, 0, 0,0,0, 0.04f, 0.025f, 0.18f, seatAC);
-            drawCubeColored(shader,P, 0.18f, F+0.55f, 0, 0,0,0,
-                            0.03f, 0.26f, 0.04f, sframC, 1.0f, SH_STEEL, SP_STEEL);
-            drawCubeColored(shader,P, 0.20f, F+0.68f, 0, 0,0,0,
-                            0.04f, 0.36f, 0.34f, seatAC, 1.0f, 8.0f, 0.06f);
+            drawCubeTextured(shader,P, 0.18f, F+0.55f, 0, 0,0,0,
+                            0.03f, 0.26f, 0.04f, texMetalFrame, sframC, 2, SH_STEEL, glm::vec2(1.0f));
+
+            drawCubeTextured(shader,P, 0.20f, F+0.68f, 0, 0,0,0,
+                            0.04f, 0.36f, 0.34f, texChairFabric, seatAC, 2, 8.0f, glm::vec2(1.0f));
+
             drawHalfSphere(shader,P, 0.17f, F+0.62f, 0, 180,0,0, 0.03f, 0.06f, 0.14f, seatAC);
-            drawCubeColored(shader,P, 0.20f, F+0.92f, 0, 0,0,0,
-                            0.04f, 0.10f, 0.22f, headrstC, 1.0f, 8.0f, 0.06f);
+            drawCubeTextured(shader,P, 0.20f, F+0.92f, 0, 0,0,0,
+                            0.04f, 0.10f, 0.22f, texDarkPlastic, headrstC, 2, 8.0f, glm::vec2(1.0f));
+
             drawHalfSphere(shader,P, 0.17f, F+0.92f, 0, 180,0,0, 0.02f, 0.04f, 0.10f, headrstC);
             for (int hp : {-1, 1})
-                drawCubeColored(shader,P, 0.20f, F+0.86f, hp*0.08f, 0,0,0,
-                                0.02f, 0.04f, 0.02f, sframC, 1.0f, SH_STEEL, SP_STEEL);
+                drawCubeTextured(shader,P, 0.20f, F+0.86f, hp*0.08f, 0,0,0,
+                                0.02f, 0.04f, 0.02f, texMetalFrame, sframC, 2, SH_STEEL, glm::vec2(1.0f));
             for (int s : {-1, 1}) {
                 float armZ = s * 0.20f;
-                drawCubeColored(shader,P, 0.08f, F+0.50f, armZ, 0,0,0,
-                                0.03f, 0.20f, 0.03f, sframC, 1.0f, SH_STEEL, SP_STEEL);
-                drawCubeColored(shader,P, 0.04f, F+0.61f, armZ, 0,0,0,
-                                0.14f, 0.025f, 0.05f, darkSC, 1.0f, 4.0f, 0.06f);
+                drawCubeTextured(shader,P, 0.08f, F+0.50f, armZ, 0,0,0,
+                                0.03f, 0.20f, 0.03f, texMetalFrame, sframC, 2, SH_STEEL, glm::vec2(1.0f));
+                drawCubeTextured(shader,P, 0.04f, F+0.61f, armZ, 0,0,0,
+                                0.14f, 0.025f, 0.05f, texDarkPlastic, darkSC, 2, 4.0f, glm::vec2(1.0f));
                 drawHalfSphere(shader,P, 0.04f, F+0.624f, armZ, 0,0,0,
                                0.07f, 0.008f, 0.025f, darkSC);
             }
+
         };
         for (int m=-1;m<=1;m++) {
             float mo = m * 1.60f;
@@ -4158,8 +4728,19 @@ void drawAirport(Shader& shader)
     drawTrafficCones(shader);
     drawFountain(shader);
     drawGlobeDecoration(shader);
-    drawHumans(shader);
+    // commented out so humans remain in code but are not rendered
+    // drawHumans(shader);
+    drawTrees(shader, windTimer);   // Fractal trees beside fuel tanks
 
+    // Landside Front Gate Entrance Arch explicitly evaluated cleanly forward of the facade avoiding interior clipping
+    extern void drawGateArchBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float scaleFactor, glm::vec3 color, float spec, float shininess, unsigned int texID);
+    extern unsigned int texWcWall; // A bright beige aesthetic structural texture loaded globally in main
+    drawGateArchBSA(shader, glm::mat4(1.0f), 44.0f, -1.5f, 0.0f, 1.0f, glm::vec3(0.9f, 0.85f, 0.70f), 1.0f, 64.0f, texWcWall);
+
+    // Render Wide Parallel B-Spline Banner overlay placed directly flush out-front of structural arch
+    extern void drawGateBannerBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float scaleFactor, glm::vec3 color, unsigned int texID);
+    extern unsigned int texArcBanner;
+    drawGateBannerBSA(shader, glm::mat4(1.0f), 44.0f, -1.5f, 0.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), texArcBanner);
 }
 
 

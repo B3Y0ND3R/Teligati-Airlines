@@ -34,6 +34,24 @@ float roto = 0.0f, an = 0.0f, andir = 1.0f, rotodir = 1.0f;
 float planeSpeed    = 0.0f;
 bool  planeAirborne = false;
 
+// Helicopter Variables
+// Helipad is at: fX(12.5)+4.5=17.0, yTop(GND(-0.5)+bH(5.0))+0.423=4.923, Z=+10
+float heliX = 17.0f;
+float heliY = 4.92f;
+float heliZ = 10.0f;
+float heliYaw = -30.0f;
+float heliPitch = 0.0f;
+float heliRoll = 0.0f;
+float heliDoorAngle = 0.0f;
+float heliDoorTarget = 0.0f;
+float heliRotorSpeed = 0.0f;
+float heliTurbineRot = 0.0f;
+unsigned int texHeliBody = 0;
+unsigned int texHeliRotor = 0;
+unsigned int texHeliSkid = 0;
+bool  showCrosshair = false;
+
+
 
 
 glm::vec3 globalWindDir = glm::normalize(glm::vec3(1.0f, 0.0f, 0.5f));
@@ -108,6 +126,12 @@ unsigned int coneTexVAO  = 0, coneTexVBO  = 0, coneTexEBO  = 0;
 int cylTexIndexCount    = 0;
 int sphereTexIndexCount = 0;
 int coneTexIndexCount   = 0;
+
+unsigned int texPlaneBody      = 0;
+unsigned int texPlaneEngineCap = 0;
+unsigned int texPlaneExhaust   = 0;
+unsigned int texPlaneFloor     = 0;
+unsigned int texPlaneCeil      = 0;
 
 
 static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR, float bodyLen);
@@ -354,6 +378,24 @@ void drawCylinder(Shader& shader, glm::mat4 parentTrans,
     glBindVertexArray(0);
 }
 
+void drawCylinderNoCaps(Shader& shader, glm::mat4 parentTrans,
+                        float posX, float posY, float posZ,
+                        float rotX, float rotY, float rotZ,
+                        float scX,  float scY,  float scZ) {
+    shader.setInt("texMode", 0);
+    glm::mat4 model = parentTrans;
+    model = glm::translate(model, glm::vec3(posX, posY, posZ));
+    model = glm::rotate(model, glm::radians(rotX), glm::vec3(1, 0, 0));
+    model = glm::rotate(model, glm::radians(rotY), glm::vec3(0, 1, 0));
+    model = glm::rotate(model, glm::radians(rotZ), glm::vec3(0, 0, 1));
+    model = glm::scale(model, glm::vec3(scX, scY, scZ));
+    shader.setMat4("model", model);
+    glBindVertexArray(cylVAO);
+    // Draw only the body (64 sectors * 6 indices/sector = 384 indices)
+    glDrawElements(GL_TRIANGLES, 384, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+}
+
 void drawTriPrism(Shader& shader, glm::mat4 parentTrans,
                   float posX, float posY, float posZ,
                   float rotX, float rotY, float rotZ,
@@ -384,13 +426,19 @@ void drawHalfSphere(Shader& shader, glm::mat4 parentTrans,
                     float posX, float posY, float posZ,
                     float rotX, float rotY, float rotZ,
                     float scX,  float scY,  float scZ,
-                    glm::vec3 color){
+                    glm::vec3 color, float alpha){
     shader.use();
     shader.setInt("texMode", 0);
     shader.setVec3("material.ambient",  color * 0.3f);
     shader.setVec3("material.diffuse",  color);
     shader.setVec3("material.specular", glm::vec3(0.5f));
     shader.setFloat("material.shininess", 32.0f);
+    shader.setFloat("alpha", alpha);
+
+    if (alpha < 1.0f) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
 
     glm::mat4 model = parentTrans;
     model = glm::translate(model, glm::vec3(posX, posY, posZ));
@@ -401,6 +449,10 @@ void drawHalfSphere(Shader& shader, glm::mat4 parentTrans,
     shader.setMat4("model", model);
     glBindVertexArray(sphereVAO);
     glDrawElements(GL_TRIANGLES, sphereIndexCount, GL_UNSIGNED_INT, 0);
+
+    if (alpha < 1.0f) {
+        glDisable(GL_BLEND);
+    }
 }
 
 void drawCubeColored(Shader& shader, glm::mat4 parentTrans,
@@ -446,15 +498,30 @@ static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR,
     glm::vec3 panelColor = glm::vec3(0.08f, 0.08f, 0.10f);
     glm::vec3 screen     = glm::vec3(0.15f, 0.55f, 0.85f);
 
-    drawCubeColored(shader, planeModel, 0.0f, -0.35f, 0.0f, 0, 0, 0,
-                    safeR * 1.4f, 0.04f, bodyLen * 0.85f, floorColor);
+    // FLOOR
+    drawCubeTextured(shader, planeModel, 0.0f, -0.35f, 0.0f, 0, 0, 0,
+                    safeR * 1.4f, 0.04f, bodyLen * 0.85f, texPlaneFloor, floorColor, 2, 8.0f, glm::vec2(4.0f, 10.0f));
 
     float ceilingY         = safeR * 0.92f;
     float ceilingThickness = 0.04f;
     float ceilingLength    = bodyLen * 0.85f;
-    drawCubeColored(shader, planeModel, 0.0f, ceilingY - 0.25f, -0.75f, 0, 0, 0,
+    // CEILING
+    drawCubeTextured(shader, planeModel, 0.0f, ceilingY - 0.25f, -0.75f, 0, 0, 0,
                     safeR * 1.23f, ceilingThickness, ceilingLength * 0.8f,
-                    glm::vec3(0.88f, 0.88f, 0.90f));
+                    0, glm::vec3(0.85f, 0.85f, 0.88f), 0, 8.0f, glm::vec2(1.0f), false);
+
+    // REAR CABIN WALL (Hides the exhaust port from inside)
+    glm::mat4 rw = planeModel;
+    rw = glm::translate(rw, glm::vec3(0.0f, ceilingY * 0.5f - 0.25f, -bodyLen * 0.48f));
+    rw = glm::rotate(rw, glm::radians(90.0f), glm::vec3(1, 0, 0));
+    drawDiscTextured(shader, rw, 0, 0, 0, safeR * 1.5f, 0, glm::vec3(0.85f, 0.85f, 0.88f));
+
+    // FRONT DOOR WALL
+    glm::mat4 fw = planeModel;
+    fw = glm::translate(fw, glm::vec3(0.0f, ceilingY * 0.5f - 0.25f, bodyLen * 0.45f));
+    fw = glm::rotate(fw, glm::radians(-90.0f), glm::vec3(1, 0, 0));
+    drawDiscTextured(shader, fw, 0, 0, 0, safeR * 1.5f, 0, glm::vec3(0.85f, 0.85f, 0.88f));
+
 
     float zStart       = bodyLen * 0.02f;
     float spacing      = 0.75f;
@@ -474,16 +541,20 @@ static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR,
         float z = zStart - r * spacing;
         for (int side = -1; side <= 1; side += 2){
             float x = seatOffsetX * side;
-            drawCubeColored(shader, planeModel, x, seatY, z, 0, 0, 0,
-                            seatWidth, seatHeight, seatDepth, cushion);
-            drawCubeColored(shader, planeModel, x, seatY + 0.1f, z - 0.14f, 8, 0, 0,
-                            seatWidth, seatBackHeight, 0.06f, seatFrame);
-            drawCubeColored(shader, planeModel, x, seatY + 0.32f, z - 0.14f, 8, 0, 0,
-                            seatWidth * 0.8f, headrestHeight, 0.05f, cushion);
-            drawCubeColored(shader, planeModel, x - (seatWidth * 0.6f), seatY + 0.02f, z, 0, 0, 0,
-                            armWidth, armHeight, armDepth, armColor);
-            drawCubeColored(shader, planeModel, x + (seatWidth * 0.6f), seatY + 0.02f, z, 0, 0, 0,
-                            armWidth, armHeight, armDepth, armColor);
+            drawCubeTextured(shader, planeModel, x, seatY, z, 0, 0, 0,
+                            seatWidth, seatHeight, seatDepth, texChairFabric, cushion, 2, 8.0f, glm::vec2(2.0f));
+
+            drawCubeTextured(shader, planeModel, x, seatY + 0.1f, z - 0.14f, 8, 0, 0,
+                            seatWidth, seatBackHeight, 0.06f, texMetalFrame, seatFrame, 2, 8.0f, glm::vec2(1.0f));
+
+            drawCubeTextured(shader, planeModel, x, seatY + 0.32f, z - 0.14f, 8, 0, 0,
+                            seatWidth * 0.8f, headrestHeight, 0.05f, texChairFabric, cushion, 2, 8.0f, glm::vec2(1.0f));
+
+            drawCubeTextured(shader, planeModel, x - (seatWidth * 0.6f), seatY + 0.02f, z, 0, 0, 0,
+                            armWidth, armHeight, armDepth, texDarkPlastic, armColor, 2, 8.0f, glm::vec2(1.0f));
+            drawCubeTextured(shader, planeModel, x + (seatWidth * 0.6f), seatY + 0.02f, z, 0, 0, 0,
+                            armWidth, armHeight, armDepth, texDarkPlastic, armColor, 2, 8.0f, glm::vec2(1.0f));
+
         }
     }
 
@@ -501,27 +572,55 @@ static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR,
 
     for (int s = -1; s <= 1; s += 2){
         float x = pilotSeatOffsetX * s;
-        drawCubeColored(shader, planeModel, x, pilotSeatY, pilotZ, 0, 0, 0,
-                        pSeatWidth, pSeatHeight, pSeatDepth, cushion);
-        drawCubeColored(shader, planeModel, x, pilotSeatY + 0.12f, pilotZ - 0.16f, 10, 0, 0,
-                        pSeatWidth, pBackHeight, 0.07f, seatFrame);
-        drawCubeColored(shader, planeModel, x, pilotSeatY + 0.38f, pilotZ - 0.16f, 10, 0, 0,
-                        pSeatWidth * 0.8f, pHeadHeight, 0.06f, cushion);
-        drawCubeColored(shader, planeModel, x - (pSeatWidth * 0.6f), pilotSeatY + 0.02f, pilotZ, 0, 0, 0,
-                        pArmWidth, pArmHeight, pArmDepth, armColor);
-        drawCubeColored(shader, planeModel, x + (pSeatWidth * 0.6f), pilotSeatY + 0.02f, pilotZ, 0, 0, 0,
-                        pArmWidth, pArmHeight, pArmDepth, armColor);
+        drawCubeTextured(shader, planeModel, x, pilotSeatY, pilotZ, 0, 0, 0,
+                        pSeatWidth, pSeatHeight, pSeatDepth, texChairFabric, cushion, 2, 12.0f, glm::vec2(2.0f));
+
+        drawCubeTextured(shader, planeModel, x, pilotSeatY + 0.12f, pilotZ - 0.16f, 10, 0, 0,
+                        pSeatWidth, pBackHeight, 0.07f, texMetalFrame, seatFrame, 2, 8.0f, glm::vec2(1.0f));
+
+        drawCubeTextured(shader, planeModel, x, pilotSeatY + 0.38f, pilotZ - 0.16f, 10, 0, 0,
+                        pSeatWidth * 0.8f, pHeadHeight, 0.06f, texChairFabric, cushion, 2, 12.0f, glm::vec2(1.0f));
+
+        drawCubeTextured(shader, planeModel, x - (pSeatWidth * 0.6f), pilotSeatY + 0.02f, pilotZ, 0, 0, 0,
+                        pArmWidth, pArmHeight, pArmDepth, texDarkPlastic, armColor, 2, 8.0f, glm::vec2(1.0f));
+        drawCubeTextured(shader, planeModel, x + (pSeatWidth * 0.6f), pilotSeatY + 0.02f, pilotZ, 0, 0, 0,
+                        pArmWidth, pArmHeight, pArmDepth, texDarkPlastic, armColor, 2, 8.0f, glm::vec2(1.0f));
+
     }
 
     float panelZ = pilotZ + 0.45f;
-    drawCubeColored(shader, planeModel, 0.0f, 0.10f, panelZ, -18, 0, 0,
-                    safeR * 1.2f, 0.35f, 0.30f, panelColor);
+    // CONSOLE
+    drawCubeTextured(shader, planeModel, 0.0f, 0.10f, panelZ, -18, 0, 0,
+                    safeR * 1.2f, 0.35f, 0.30f, texDarkPlastic, panelColor);
+
+    // MFDs / RADAR mapped correctly to a Flat surface instead of around a cube
     for (int i = -1; i <= 1; i++){
-        drawCubeColored(shader, planeModel, i * 0.35f, 0.20f, panelZ + 0.08f, -18, 0, 0,
-                        0.28f, 0.16f, 0.02f, screen);
+        unsigned int displayTex = (i == 0) ? texHeliRadar : texHeliMFD;
+        float dx = i * 0.28f; // Narrowed to fit cleanly on the console without hanging off the side edges
+        float dy = 0.13f; // Dropped to securely center inside the vertical bounds of the slanted face
+        float dz = panelZ - 0.17f; // Aligned perfectly with console's slope surface plane calculation offset
+        // -90 to face the pilot (-Z), -18 to match console tilt -> total -108
+        drawFlatTex(shader, planeModel, dx, dy, dz, 0.24f, 0.16f, displayTex, glm::vec3(1.0f), -108.0f, 0.0f, 0.0f);
     }
-    drawCubeColored(shader, planeModel, 0.0f, -0.05f, panelZ - 0.20f, 0, 0, 0,
-                    0.25f, 0.15f, 0.45f, panelColor);
+    
+    // CENTER PEDESTAL
+    float pedHeight = 0.16f; // Lowered significantly to align precisely under the pilot arm level
+    float pedY = -0.35f + (pedHeight * 0.5f); // Lock precisely to floor structure
+    drawCubeTextured(shader, planeModel, 0.0f, pedY, panelZ - 0.20f, 0, 0, 0,
+                    0.25f, pedHeight, 0.45f, texDarkPlastic, panelColor);
+
+    // PILOT CONTROLS (Dual Throttles on Pedestal)
+    float jy = pedY + (pedHeight * 0.5f);
+    float jz = panelZ - 0.28f; // Pulled back closer to pilot, out from under the steep console overhang
+    for (int side = -1; side <= 1; side += 2) {
+        float jx = 0.06f * side; // Spaced symmetrically as dual levers
+        // Base dome
+        drawHalfSphereTextured(shader, planeModel, jx, jy, jz, 0, 0, 0, 0.04f, 0.04f, 0.04f, texDarkPlastic, glm::vec3(0.1f));
+        // Stick (Tilted back -15 degrees towards pilot)
+        drawCylinderTextured(shader, planeModel, jx, jy + 0.10f, jz, -15.0f, 0, 0, 0.02f, 0.20f, 0.02f, texMetalFrame);
+        // Handle
+        drawCubeTextured(shader, planeModel, jx, jy + 0.19f, jz - 0.03f, -15.0f, 0, 0, 0.06f, 0.04f, 0.04f, texDarkPlastic);
+    }
 
     glm::vec3 binBody  = glm::vec3(0.82f, 0.82f, 0.85f);
     float binHeight    = 0.18f;
@@ -733,6 +832,626 @@ unsigned int loadTexture(const char* path)
     return getFallbackTexture();
 }
 
+unsigned int toiletSeatVAO = 0;
+unsigned int toiletSeatIndexCount = 0;
+
+static glm::vec3 evalCubicBSpline(const std::vector<glm::vec3>& pts, float u) {
+    int N = pts.size();
+    float f = u * N;
+    int i = (int)glm::floor(f);
+    float t = f - i;
+    
+    glm::vec3 p0 = pts[(i - 1 + N) % N];
+    glm::vec3 p1 = pts[(i) % N];
+    glm::vec3 p2 = pts[(i + 1) % N];
+    glm::vec3 p3 = pts[(i + 2) % N];
+    
+    float t2 = t * t;
+    float t3 = t2 * t;
+    
+    // Explicitly using the requested expanded polynomial B-spline forms
+    float b0 = (-t3 + 3.0f * t2 - 3.0f * t + 1.0f) / 6.0f;
+    float b1 = ( 3.0f * t3 - 6.0f * t2 + 4.0f) / 6.0f;
+    float b2 = (-3.0f * t3 + 3.0f * t2 + 3.0f * t + 1.0f) / 6.0f;
+    float b3 = t3 / 6.0f;
+    return p0 * b0 + p1 * b1 + p2 * b2 + p3 * b3;
+}
+
+static glm::vec3 evalCubicBSplineTangent(const std::vector<glm::vec3>& pts, float u) {
+    int N = pts.size();
+    float f = u * N;
+    int i = (int)glm::floor(f);
+    float t = f - i;
+    
+    glm::vec3 p0 = pts[(i - 1 + N) % N];
+    glm::vec3 p1 = pts[(i) % N];
+    glm::vec3 p2 = pts[(i + 1) % N];
+    glm::vec3 p3 = pts[(i + 2) % N];
+    
+    float t2 = t * t;
+    
+    // Derivatives of the exact expanded polynomials for the Tangent
+    float b0 = (-3.0f * t2 + 6.0f * t - 3.0f) / 6.0f;
+    float b1 = ( 9.0f * t2 - 12.0f * t) / 6.0f;
+    float b2 = (-9.0f * t2 + 6.0f * t + 3.0f) / 6.0f;
+    float b3 = 3.0f * t2 / 6.0f;
+    return p0 * b0 + p1 * b1 + p2 * b2 + p3 * b3;
+}
+
+void createToiletSeatBSA() {
+    if (toiletSeatVAO != 0) return;
+    
+    std::vector<glm::vec3> cp;
+    cp.push_back(glm::vec3(0.00f, 0.0f, -0.25f)); // Back center
+    cp.push_back(glm::vec3(-0.15f, 0.0f, -0.20f)); // Back Left
+    cp.push_back(glm::vec3(-0.20f, 0.0f,  0.00f)); // Left Wide
+    cp.push_back(glm::vec3(-0.10f, 0.0f,  0.25f)); // Front Left
+    cp.push_back(glm::vec3(0.00f, 0.0f,  0.30f)); // Front Center
+    cp.push_back(glm::vec3(0.10f, 0.0f,  0.25f)); // Front Right
+    cp.push_back(glm::vec3(0.20f, 0.0f,  0.00f)); // Right Wide
+    cp.push_back(glm::vec3(0.15f, 0.0f, -0.20f)); // Back Right
+    
+    int segments = 64;
+    float width = 0.08f;
+    float thickness = 0.04f;
+    
+    std::vector<float> verts;
+    std::vector<unsigned int> indices;
+    
+    for (int i = 0; i < segments; i++) {
+        float u = (float)i / segments;
+        glm::vec3 pt = evalCubicBSpline(cp, u);
+        glm::vec3 tangent = evalCubicBSplineTangent(cp, u);
+        tangent.y = 0.0f; 
+        tangent = glm::normalize(tangent);
+        glm::vec3 normal = glm::vec3(-tangent.z, 0.0f, tangent.x); // Normal pointing OUTWARD
+        
+        glm::vec3 ptIn = pt - normal * (width * 0.5f);
+        glm::vec3 ptOut = pt + normal * (width * 0.5f);
+        
+        // TOP INNER (0)
+        verts.insert(verts.end(), {ptIn.x, thickness, ptIn.z, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f});
+        // TOP OUTER (1)
+        verts.insert(verts.end(), {ptOut.x, thickness, ptOut.z, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f});
+        // BOTTOM INNER (2)
+        verts.insert(verts.end(), {ptIn.x, 0.0f, ptIn.z, 0.0f, -1.0f, 0.0f, 0.0f, 1.0f});
+        // BOTTOM OUTER (3)
+        verts.insert(verts.end(), {ptOut.x, 0.0f, ptOut.z, 0.0f, -1.0f, 0.0f, 1.0f, 1.0f});
+        // INNER WALL (4)
+        verts.insert(verts.end(), {ptIn.x, thickness, ptIn.z, -normal.x, 0.0f, -normal.z, 0.0f, 0.0f});
+        verts.insert(verts.end(), {ptIn.x, 0.0f, ptIn.z, -normal.x, 0.0f, -normal.z, 0.0f, 1.0f});
+        // OUTER WALL (5)
+        verts.insert(verts.end(), {ptOut.x, thickness, ptOut.z, normal.x, 0.0f, normal.z, 1.0f, 0.0f});
+        verts.insert(verts.end(), {ptOut.x, 0.0f, ptOut.z, normal.x, 0.0f, normal.z, 1.0f, 1.0f});
+    }
+    
+    int numVerticesPerSegment = 8;
+    for (int i = 0; i < segments; i++) {
+        int next_i = (i + 1) % segments;
+        int base1 = i * numVerticesPerSegment;
+        int base2 = next_i * numVerticesPerSegment;
+        
+        // TOP FACE
+        indices.insert(indices.end(), { (unsigned int)base1 + 0, (unsigned int)base1 + 1, (unsigned int)base2 + 0 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 0, (unsigned int)base1 + 1, (unsigned int)base2 + 1 });
+        // BOTTOM FACE
+        indices.insert(indices.end(), { (unsigned int)base1 + 3, (unsigned int)base1 + 2, (unsigned int)base2 + 3 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 3, (unsigned int)base1 + 2, (unsigned int)base2 + 2 });
+        // INNER WALL
+        indices.insert(indices.end(), { (unsigned int)base1 + 5, (unsigned int)base1 + 4, (unsigned int)base2 + 5 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 5, (unsigned int)base1 + 4, (unsigned int)base2 + 4 });
+        // OUTER WALL
+        indices.insert(indices.end(), { (unsigned int)base1 + 6, (unsigned int)base1 + 7, (unsigned int)base2 + 6 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 6, (unsigned int)base1 + 7, (unsigned int)base2 + 7 });
+    }
+    toiletSeatIndexCount = indices.size();
+    
+    unsigned int vbo, ebo;
+    glGenVertexArrays(1, &toiletSeatVAO);
+    glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ebo);
+
+    glBindVertexArray(toiletSeatVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STATIC_DRAW);
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
+
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+
+    glBindVertexArray(0);
+}
+
+void drawToiletSeatBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float scaleY, glm::vec3 color) {
+    if (toiletSeatVAO == 0) return;
+    int mode = 0;
+    setTexMaterial(shader, 0, color, mode, 64.0f, glm::vec2(1.0f), false, 1.0f);
+    glm::mat4 m = parentTrans;
+    m = glm::translate(m, glm::vec3(posX, posY, posZ));
+    m = glm::rotate(m, glm::radians(rotY), glm::vec3(0.0f, 1.0f, 0.0f));
+    m = glm::scale(m, glm::vec3(1.0f, scaleY, 1.0f));
+    shader.setMat4("model", m);
+    
+    glBindVertexArray(toiletSeatVAO);
+    glDrawElements(GL_TRIANGLES, toiletSeatIndexCount, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+}
+
+unsigned int toiletBowlVAO = 0;
+unsigned int toiletBowlIndexCount = 0;
+
+void createToiletBowlBSA() {
+    if (toiletBowlVAO != 0) return;
+    
+    std::vector<glm::vec3> cp;
+    cp.push_back(glm::vec3(0.00f, 0.0f, -0.25f)); // Back center
+    cp.push_back(glm::vec3(-0.15f, 0.0f, -0.20f)); // Back Left
+    cp.push_back(glm::vec3(-0.20f, 0.0f,  0.00f)); // Left Wide
+    cp.push_back(glm::vec3(-0.10f, 0.0f,  0.25f)); // Front Left
+    cp.push_back(glm::vec3(0.00f, 0.0f,  0.30f)); // Front Center
+    cp.push_back(glm::vec3(0.10f, 0.0f,  0.25f)); // Front Right
+    cp.push_back(glm::vec3(0.20f, 0.0f,  0.00f)); // Right Wide
+    cp.push_back(glm::vec3(0.15f, 0.0f, -0.20f)); // Back Right
+    
+    int segments = 64;
+    float width = 0.08f;
+    float thickness = 0.04f;
+    float taper = 0.40f; // Strongly tapered bottom foot/neck
+    
+    std::vector<float> verts;
+    std::vector<unsigned int> indices;
+    
+    for (int i = 0; i < segments; i++) {
+        float u = (float)i / segments;
+        glm::vec3 pt = evalCubicBSpline(cp, u);
+        glm::vec3 tangent = evalCubicBSplineTangent(cp, u);
+        tangent.y = 0.0f; 
+        tangent = glm::normalize(tangent);
+        glm::vec3 normal = glm::vec3(-tangent.z, 0.0f, tangent.x);
+        
+        glm::vec3 ptInTop = pt - normal * (width * 0.5f);
+        glm::vec3 ptOutTop = pt + normal * (width * 0.5f);
+        glm::vec3 ptInBot = ptInTop * taper;
+        glm::vec3 ptOutBot = ptOutTop * taper;
+        
+        // Normals point slightly upward/downward now, but simple horizontal normals render smoothly
+        
+        verts.insert(verts.end(), {ptInTop.x,  thickness, ptInTop.z,  0.0f, 1.0f, 0.0f, 0.0f, 0.0f});
+        verts.insert(verts.end(), {ptOutTop.x, thickness, ptOutTop.z, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f});
+        verts.insert(verts.end(), {ptInBot.x,  0.0f,      ptInBot.z,  0.0f, -1.0f, 0.0f, 0.0f, 1.0f});
+        verts.insert(verts.end(), {ptOutBot.x, 0.0f,      ptOutBot.z, 0.0f, -1.0f, 0.0f, 1.0f, 1.0f});
+        
+        verts.insert(verts.end(), {ptInTop.x,  thickness, ptInTop.z,  -normal.x, 0.0f, -normal.z, 0.0f, 0.0f});
+        verts.insert(verts.end(), {ptInBot.x,  0.0f,      ptInBot.z,  -normal.x, 0.0f, -normal.z, 0.0f, 1.0f});
+        verts.insert(verts.end(), {ptOutTop.x, thickness, ptOutTop.z, normal.x, 0.0f, normal.z, 1.0f, 0.0f});
+        verts.insert(verts.end(), {ptOutBot.x, 0.0f,      ptOutBot.z, normal.x, 0.0f, normal.z, 1.0f, 1.0f});
+    }
+    
+    int numVerticesPerSegment = 8;
+    for (int i = 0; i < segments; i++) {
+        int next_i = (i + 1) % segments;
+        int base1 = i * numVerticesPerSegment;
+        int base2 = next_i * numVerticesPerSegment;
+        
+        indices.insert(indices.end(), { (unsigned int)base1 + 0, (unsigned int)base1 + 1, (unsigned int)base2 + 0 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 0, (unsigned int)base1 + 1, (unsigned int)base2 + 1 });
+        indices.insert(indices.end(), { (unsigned int)base1 + 3, (unsigned int)base1 + 2, (unsigned int)base2 + 3 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 3, (unsigned int)base1 + 2, (unsigned int)base2 + 2 });
+        indices.insert(indices.end(), { (unsigned int)base1 + 5, (unsigned int)base1 + 4, (unsigned int)base2 + 5 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 5, (unsigned int)base1 + 4, (unsigned int)base2 + 4 });
+        indices.insert(indices.end(), { (unsigned int)base1 + 6, (unsigned int)base1 + 7, (unsigned int)base2 + 6 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 6, (unsigned int)base1 + 7, (unsigned int)base2 + 7 });
+    }
+    toiletBowlIndexCount = indices.size();
+    
+    unsigned int vbo, ebo;
+    glGenVertexArrays(1, &toiletBowlVAO);
+    glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ebo);
+    glBindVertexArray(toiletBowlVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+    glBindVertexArray(0);
+}
+
+void drawToiletBowlBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float scaleY, glm::vec3 color) {
+    if (toiletBowlVAO == 0) return;
+    int mode = 0;
+    setTexMaterial(shader, 0, color, mode, 64.0f, glm::vec2(1.0f), false, 1.0f);
+    glm::mat4 m = parentTrans;
+    m = glm::translate(m, glm::vec3(posX, posY, posZ));
+    m = glm::rotate(m, glm::radians(rotY), glm::vec3(0.0f, 1.0f, 0.0f));
+    m = glm::scale(m, glm::vec3(1.0f, scaleY, 1.0f));
+    shader.setMat4("model", m);
+    glBindVertexArray(toiletBowlVAO);
+    glDrawElements(GL_TRIANGLES, toiletBowlIndexCount, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+}
+
+unsigned int toiletLidVAO = 0;
+unsigned int toiletLidIndexCount = 0;
+
+void createToiletLidBSA() {
+    if (toiletLidVAO != 0) return;
+    
+    std::vector<glm::vec3> cp;
+    cp.push_back(glm::vec3(0.00f, 0.0f, -0.25f)); // Back center
+    cp.push_back(glm::vec3(-0.15f, 0.0f, -0.20f)); // Back Left
+    cp.push_back(glm::vec3(-0.20f, 0.0f,  0.00f)); // Left Wide
+    cp.push_back(glm::vec3(-0.10f, 0.0f,  0.25f)); // Front Left
+    cp.push_back(glm::vec3(0.00f, 0.0f,  0.30f)); // Front Center
+    cp.push_back(glm::vec3(0.10f, 0.0f,  0.25f)); // Front Right
+    cp.push_back(glm::vec3(0.20f, 0.0f,  0.00f)); // Right Wide
+    cp.push_back(glm::vec3(0.15f, 0.0f, -0.20f)); // Back Right
+    
+    int segments = 64;
+    float width = 0.08f;
+    float thickness = 0.02f;
+    
+    std::vector<float> verts;
+    std::vector<unsigned int> indices;
+    
+    verts.insert(verts.end(), {0.0f, thickness, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f});
+    verts.insert(verts.end(), {0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.5f, 0.5f});
+    
+    for (int i = 0; i < segments; i++) {
+        float u = (float)i / segments;
+        glm::vec3 pt = evalCubicBSpline(cp, u);
+        glm::vec3 tangent = evalCubicBSplineTangent(cp, u);
+        tangent.y = 0.0f; 
+        tangent = glm::normalize(tangent);
+        glm::vec3 normal = glm::vec3(-tangent.z, 0.0f, tangent.x);
+        glm::vec3 ptOut = pt + normal * (width * 0.5f);
+        
+        verts.insert(verts.end(), {ptOut.x, thickness, ptOut.z, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f});
+        verts.insert(verts.end(), {ptOut.x, 0.0f, ptOut.z, 0.0f, -1.0f, 0.0f, 1.0f, 1.0f});
+        verts.insert(verts.end(), {ptOut.x, thickness, ptOut.z, normal.x, 0.0f, normal.z, 1.0f, 0.0f});
+        verts.insert(verts.end(), {ptOut.x, 0.0f, ptOut.z, normal.x, 0.0f, normal.z, 1.0f, 1.0f});
+    }
+    
+    for (int i = 0; i < segments; i++) {
+        int next_i = (i + 1) % segments;
+        int base1 = 2 + i * 4;
+        int base2 = 2 + next_i * 4;
+        
+        indices.insert(indices.end(), { 0, (unsigned int)base1 + 0, (unsigned int)base2 + 0 });
+        indices.insert(indices.end(), { 1, (unsigned int)base2 + 1, (unsigned int)base1 + 1 });
+        indices.insert(indices.end(), { (unsigned int)base1 + 2, (unsigned int)base1 + 3, (unsigned int)base2 + 2 });
+        indices.insert(indices.end(), { (unsigned int)base2 + 2, (unsigned int)base1 + 3, (unsigned int)base2 + 3 });
+    }
+    toiletLidIndexCount = indices.size();
+    
+    unsigned int vbo, ebo;
+    glGenVertexArrays(1, &toiletLidVAO);
+    glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ebo);
+    glBindVertexArray(toiletLidVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+    glBindVertexArray(0);
+}
+
+void drawToiletLidBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float rotY, float rotX, float scaleY, float scaleXZ, glm::vec3 color) {
+    if (toiletLidVAO == 0) return;
+    int mode = 0;
+    setTexMaterial(shader, 0, color, mode, 64.0f, glm::vec2(1.0f), false, 1.0f);
+    glm::mat4 m = parentTrans;
+    m = glm::translate(m, glm::vec3(posX, posY, posZ));
+    m = glm::rotate(m, glm::radians(rotY), glm::vec3(0.0f, 1.0f, 0.0f));
+    
+    // Rotate around the hinge at the back center (Z = -0.25f)
+    m = glm::translate(m, glm::vec3(0.0f, 0.0f, -0.25f));
+    m = glm::rotate(m, glm::radians(rotX), glm::vec3(1.0f, 0.0f, 0.0f));
+    m = glm::translate(m, glm::vec3(0.0f, 0.0f, 0.25f));
+    
+    glBindVertexArray(toiletLidVAO);
+    glDrawElements(GL_TRIANGLES, toiletLidIndexCount, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+}
+
+unsigned int gateArchVAO = 0;
+unsigned int gateArchIndexCount = 0;
+
+void createGateArchBSA() {
+    if (gateArchVAO != 0) return;
+    
+    std::vector<glm::vec3> cp;
+    cp.push_back(glm::vec3(0.0f, 0.0f, -7.0f));
+    cp.push_back(glm::vec3(0.0f, 8.0f, -7.0f));
+    cp.push_back(glm::vec3(0.0f, 10.0f, -3.0f));
+    cp.push_back(glm::vec3(0.0f, 10.0f,  3.0f));
+    cp.push_back(glm::vec3(0.0f, 8.0f,  7.0f));
+    cp.push_back(glm::vec3(0.0f, 0.0f,  7.0f));
+    
+    std::vector<glm::vec3> c_pad;
+    c_pad.push_back(cp[0]); c_pad.push_back(cp[0]);
+    for(auto p : cp) c_pad.push_back(p);
+    c_pad.push_back(cp.back()); c_pad.push_back(cp.back());
+    
+    int numSegments = c_pad.size() - 3;
+    int stepsPerSegment = 24;
+    
+    // Lean aesthetic profile
+    float thickness = 0.4f; 
+    float depth = 1.2f;     
+    
+    struct ArchRing { glm::vec3 fo, fi, bo, bi, nO, nI; float uMap; };
+    std::vector<ArchRing> rings;
+    
+    for (int i = 0; i < numSegments; i++) {
+        int steps = (i == numSegments - 1) ? stepsPerSegment : stepsPerSegment - 1;
+        for (int s = 0; s <= steps; s++) {
+            float u = (float)s / stepsPerSegment;
+            float u2 = u * u; float u3 = u2 * u;
+            
+            float b0 = (-u3 + 3.0f * u2 - 3.0f * u + 1.0f) / 6.0f;
+            float b1 = ( 3.0f * u3 - 6.0f * u2 + 4.0f) / 6.0f;
+            float b2 = (-3.0f * u3 + 3.0f * u2 + 3.0f * u + 1.0f) / 6.0f;
+            float b3 = u3 / 6.0f;
+            glm::vec3 P = c_pad[i]*b0 + c_pad[i+1]*b1 + c_pad[i+2]*b2 + c_pad[i+3]*b3;
+            
+            float d0 = (-3.0f * u2 + 6.0f * u - 3.0f) / 6.0f;
+            float d1 = ( 9.0f * u2 - 12.0f * u) / 6.0f;
+            float d2 = (-9.0f * u2 + 6.0f * u + 3.0f) / 6.0f;
+            float d3 = 3.0f * u2 / 6.0f;
+            glm::vec3 T = c_pad[i]*d0 + c_pad[i+1]*d1 + c_pad[i+2]*d2 + c_pad[i+3]*d3;
+            
+            if (glm::length(T) > 0.0001f) T = glm::normalize(T); else T = glm::vec3(0,1,0);
+            
+            glm::vec3 N = glm::vec3(0.0f, T.z, -T.y);
+            N = glm::normalize(N);
+            
+            ArchRing ring;
+            glm::vec3 offsetN = N * (thickness * 0.5f);
+            glm::vec3 offsetX = glm::vec3(depth * 0.5f, 0.0f, 0.0f);
+            
+            ring.fo = P + offsetN + offsetX;
+            ring.fi = P - offsetN + offsetX;
+            ring.bo = P + offsetN - offsetX;
+            ring.bi = P - offsetN - offsetX;
+            ring.nO = N;
+            ring.nI = -N;
+            
+            // Map progressive U coordinate logically along the entire arch sweep length
+            float globalProgression = (float)(i * stepsPerSegment + s) / (numSegments * stepsPerSegment);
+            ring.uMap = globalProgression * 12.0f; // Scale wrapping count naturally along geometry
+            
+            rings.push_back(ring);
+        }
+    }
+    
+    std::vector<float> verts;
+    std::vector<unsigned int> indices;
+    
+    for (size_t r = 0; r < rings.size() - 1; r++) {
+        ArchRing& curr = rings[r];
+        ArchRing& next = rings[r+1];
+        
+        // Front Face (+X Normal)
+        glm::vec3 nF(1,0,0);
+        unsigned int idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.fo.x, curr.fo.y, curr.fo.z, nF.x, nF.y, nF.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.fi.x, curr.fi.y, curr.fi.z, nF.x, nF.y, nF.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.fo.x, next.fo.y, next.fo.z, nF.x, nF.y, nF.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.fi.x, next.fi.y, next.fi.z, nF.x, nF.y, nF.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx, idx+1, idx+2, idx+2, idx+1, idx+3});
+        
+        // Back Face (-X Normal)
+        glm::vec3 nB(-1,0,0);
+        idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.bo.x, curr.bo.y, curr.bo.z, nB.x, nB.y, nB.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.bi.x, curr.bi.y, curr.bi.z, nB.x, nB.y, nB.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.bo.x, next.bo.y, next.bo.z, nB.x, nB.y, nB.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.bi.x, next.bi.y, next.bi.z, nB.x, nB.y, nB.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx+1, idx, idx+2, idx+1, idx+2, idx+3});
+        
+        // Outer Face (Normal = nO)
+        idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.fo.x, curr.fo.y, curr.fo.z, curr.nO.x, curr.nO.y, curr.nO.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.bo.x, curr.bo.y, curr.bo.z, curr.nO.x, curr.nO.y, curr.nO.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.fo.x, next.fo.y, next.fo.z, next.nO.x, next.nO.y, next.nO.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.bo.x, next.bo.y, next.bo.z, next.nO.x, next.nO.y, next.nO.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx+1, idx, idx+2, idx+1, idx+2, idx+3});
+        
+        // Inner Face (Normal = nI)
+        idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.fi.x, curr.fi.y, curr.fi.z, curr.nI.x, curr.nI.y, curr.nI.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.bi.x, curr.bi.y, curr.bi.z, curr.nI.x, curr.nI.y, curr.nI.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.fi.x, next.fi.y, next.fi.z, next.nI.x, next.nI.y, next.nI.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.bi.x, next.bi.y, next.bi.z, next.nI.x, next.nI.y, next.nI.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx, idx+1, idx+2, idx+2, idx+1, idx+3});
+    }
+    
+    gateArchIndexCount = indices.size();
+    unsigned int vbo, ebo;
+    glGenVertexArrays(1, &gateArchVAO);
+    glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ebo);
+    glBindVertexArray(gateArchVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+    glBindVertexArray(0);
+}
+
+void drawGateArchBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float scaleFactor, glm::vec3 color, float spec, float shininess, unsigned int texID) {
+    if (gateArchVAO == 0) return;
+    int mode = (texID > 0) ? 2 : 0;
+    setTexMaterial(shader, texID, color, mode, shininess, glm::vec2(1.0f), (texID > 0), spec); // Allow structural textures mapping over arch length
+    glm::mat4 m = parentTrans;
+    m = glm::translate(m, glm::vec3(posX, posY, posZ));
+    m = glm::scale(m, glm::vec3(scaleFactor));
+    shader.setMat4("model", m);
+    glBindVertexArray(gateArchVAO);
+    glDrawElements(GL_TRIANGLES, gateArchIndexCount, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+    glBindVertexArray(0);
+}
+
+unsigned int gateBannerVAO = 0;
+unsigned int gateBannerIndexCount = 0;
+
+void createGateBannerBSA() {
+    if (gateBannerVAO != 0) return;
+    
+    std::vector<glm::vec3> cp;
+    cp.push_back(glm::vec3(0.0f, 0.0f, -7.0f));
+    cp.push_back(glm::vec3(0.0f, 8.0f, -7.0f));
+    cp.push_back(glm::vec3(0.0f, 10.0f, -3.0f));
+    cp.push_back(glm::vec3(0.0f, 10.0f,  3.0f));
+    cp.push_back(glm::vec3(0.0f, 8.0f,  7.0f));
+    cp.push_back(glm::vec3(0.0f, 0.0f,  7.0f));
+    
+    std::vector<glm::vec3> c_pad;
+    c_pad.push_back(cp[0]); c_pad.push_back(cp[0]);
+    for(auto p : cp) c_pad.push_back(p);
+    c_pad.push_back(cp.back()); c_pad.push_back(cp.back());
+    
+    int numSegments = c_pad.size() - 3;
+    int stepsPerSegment = 48; // High res for smooth banner
+    
+    float thickness = 1.4f; // Slightly wider than the arch (arch is 1.2 offset)
+    float bannerDepthHalf = 0.05f; 
+    float pushForward = (1.2f * 0.5f) + bannerDepthHalf + 0.01f; // Safely in front of the marble arch
+    
+    struct ArchRing { glm::vec3 fo, fi, bo, bi, nO, nI; float uMap; };
+    std::vector<ArchRing> rings;
+    
+    for (int i = 0; i < numSegments; i++) {
+        int steps = (i == numSegments - 1) ? stepsPerSegment : stepsPerSegment - 1;
+        for (int s = 0; s <= steps; s++) {
+            float globalProgression = (float)(i * stepsPerSegment + s) / (numSegments * stepsPerSegment);
+            
+            // Clip perfectly to the middle 36% peak of the arch
+            if (globalProgression < 0.32f || globalProgression > 0.68f) continue;
+            
+            float u = (float)s / stepsPerSegment;
+            float u2 = u * u; float u3 = u2 * u;
+            
+            float b0 = (-u3 + 3.0f * u2 - 3.0f * u + 1.0f) / 6.0f;
+            float b1 = ( 3.0f * u3 - 6.0f * u2 + 4.0f) / 6.0f;
+            float b2 = (-3.0f * u3 + 3.0f * u2 + 3.0f * u + 1.0f) / 6.0f;
+            float b3 = u3 / 6.0f;
+            glm::vec3 P = c_pad[i]*b0 + c_pad[i+1]*b1 + c_pad[i+2]*b2 + c_pad[i+3]*b3;
+            
+            float d0 = (-3.0f * u2 + 6.0f * u - 3.0f) / 6.0f;
+            float d1 = ( 9.0f * u2 - 12.0f * u) / 6.0f;
+            float d2 = (-9.0f * u2 + 6.0f * u + 3.0f) / 6.0f;
+            float d3 = 3.0f * u2 / 6.0f;
+            glm::vec3 T = c_pad[i]*d0 + c_pad[i+1]*d1 + c_pad[i+2]*d2 + c_pad[i+3]*d3;
+            if (glm::length(T) > 0.0001f) T = glm::normalize(T); else T = glm::vec3(0,1,0);
+            
+            glm::vec3 N = glm::vec3(0.0f, T.z, -T.y);
+            N = glm::normalize(N);
+            
+            ArchRing ring;
+            glm::vec3 offsetN = N * (thickness * 0.5f);
+            glm::vec3 offsetX = glm::vec3(pushForward, 0.0f, 0.0f);
+            
+            ring.fo = P + offsetN + offsetX + glm::vec3(bannerDepthHalf, 0, 0);
+            ring.fi = P - offsetN + offsetX + glm::vec3(bannerDepthHalf, 0, 0);
+            ring.bo = P + offsetN + offsetX - glm::vec3(bannerDepthHalf, 0, 0);
+            ring.bi = P - offsetN + offsetX - glm::vec3(bannerDepthHalf, 0, 0);
+            ring.nO = N;
+            ring.nI = -N;
+            
+            // Map progressive U coordinate logically reversed to fix backwards text rendering view, spanning exactly 0 to 1 across the cropped geometry!
+            ring.uMap = (0.68f - globalProgression) / 0.36f;
+            
+            rings.push_back(ring);
+        }
+    }
+    
+    std::vector<float> verts;
+    std::vector<unsigned int> indices;
+    
+    for (size_t r = 0; r < rings.size() - 1; r++) {
+        ArchRing& curr = rings[r];
+        ArchRing& next = rings[r+1];
+        
+        // Front Face (+X Normal)
+        glm::vec3 nF(1,0,0);
+        unsigned int idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.fo.x, curr.fo.y, curr.fo.z, nF.x, nF.y, nF.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.fi.x, curr.fi.y, curr.fi.z, nF.x, nF.y, nF.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.fo.x, next.fo.y, next.fo.z, nF.x, nF.y, nF.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.fi.x, next.fi.y, next.fi.z, nF.x, nF.y, nF.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx, idx+1, idx+2, idx+2, idx+1, idx+3});
+        
+        // Back Face (-X Normal)
+        glm::vec3 nB(-1,0,0);
+        idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.bo.x, curr.bo.y, curr.bo.z, nB.x, nB.y, nB.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.bi.x, curr.bi.y, curr.bi.z, nB.x, nB.y, nB.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.bo.x, next.bo.y, next.bo.z, nB.x, nB.y, nB.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.bi.x, next.bi.y, next.bi.z, nB.x, nB.y, nB.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx+1, idx, idx+2, idx+1, idx+2, idx+3});
+        
+        // Outer Face (Normal = nO)
+        idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.fo.x, curr.fo.y, curr.fo.z, curr.nO.x, curr.nO.y, curr.nO.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.bo.x, curr.bo.y, curr.bo.z, curr.nO.x, curr.nO.y, curr.nO.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.fo.x, next.fo.y, next.fo.z, next.nO.x, next.nO.y, next.nO.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.bo.x, next.bo.y, next.bo.z, next.nO.x, next.nO.y, next.nO.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx+1, idx, idx+2, idx+1, idx+2, idx+3});
+        
+        // Inner Face (Normal = nI)
+        idx = verts.size() / 8;
+        verts.insert(verts.end(), {curr.fi.x, curr.fi.y, curr.fi.z, curr.nI.x, curr.nI.y, curr.nI.z, curr.uMap, 1.0f});
+        verts.insert(verts.end(), {curr.bi.x, curr.bi.y, curr.bi.z, curr.nI.x, curr.nI.y, curr.nI.z, curr.uMap, 0.0f});
+        verts.insert(verts.end(), {next.fi.x, next.fi.y, next.fi.z, next.nI.x, next.nI.y, next.nI.z, next.uMap, 1.0f});
+        verts.insert(verts.end(), {next.bi.x, next.bi.y, next.bi.z, next.nI.x, next.nI.y, next.nI.z, next.uMap, 0.0f});
+        indices.insert(indices.end(), {idx, idx+1, idx+2, idx+2, idx+1, idx+3});
+    }
+    
+    gateBannerIndexCount = indices.size();
+    unsigned int vbo, ebo;
+    glGenVertexArrays(1, &gateBannerVAO);
+    glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ebo);
+    glBindVertexArray(gateBannerVAO);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, verts.size() * sizeof(float), verts.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(unsigned int), indices.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(6 * sizeof(float)));
+    glBindVertexArray(0);
+}
+
+void drawGateBannerBSA(Shader& shader, glm::mat4 parentTrans, float posX, float posY, float posZ, float scaleFactor, glm::vec3 color, unsigned int texID) {
+    if (gateBannerVAO == 0) return;
+    int mode = (texID > 0) ? 2 : 0;
+    setTexMaterial(shader, texID, color, mode, 32.0f, glm::vec2(1.0f), (texID > 0), 1.0f);
+    glm::mat4 m = parentTrans;
+    m = glm::translate(m, glm::vec3(posX, posY, posZ));
+    m = glm::scale(m, glm::vec3(scaleFactor));
+    shader.setMat4("model", m);
+    glBindVertexArray(gateBannerVAO);
+    glDrawElements(GL_TRIANGLES, gateBannerIndexCount, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+}
 
 void createCubeTex()
 {
@@ -939,6 +1658,24 @@ void drawDisc(Shader& shader, glm::mat4 parent,
 
     glBindVertexArray(cylTexVAO);
     glDrawElements(GL_TRIANGLES, cylTexIndexCount, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+}
+
+void drawDiscTextured(Shader& shader, glm::mat4 parent,
+                      float posX, float posY, float posZ,
+                      float radius, unsigned int texID, glm::vec3 color)
+{
+    int mode = (texID == 0) ? 0 : 1;
+    setTexMaterial(shader, texID, color, mode, 32.0f, glm::vec2(1.0f, 1.0f), texID != 0, 1.0f);
+    glm::mat4 m = parent;
+    m = glm::translate(m, glm::vec3(posX, posY, posZ));
+    // Primitive Y is 0.5, so scale Y by 0.0 to squash the cap exactly flat on posY
+    m = glm::scale(m, glm::vec3(radius, 0.0f, radius)); 
+    shader.setMat4("model", m);
+
+    glBindVertexArray(cylTexVAO);
+    // Draw only the TOP CAP (starts at index 384, count 192 for 64 sectors)
+    glDrawElements(GL_TRIANGLES, 192, GL_UNSIGNED_INT, (void*)(384 * sizeof(unsigned int)));
     glBindVertexArray(0);
 }
 
@@ -1216,6 +1953,27 @@ void drawCylinderTextured(Shader& shader, glm::mat4 parentTrans,
     glDrawElements(GL_TRIANGLES, cylTexIndexCount, GL_UNSIGNED_INT, 0);
 }
 
+void drawCylinderNoCapsTextured(Shader& shader, glm::mat4 parentTrans,
+                                float posX, float posY, float posZ,
+                                float rotX, float rotY, float rotZ,
+                                float scX, float scY, float scZ,
+                                unsigned int texID, glm::vec3 color, float shininess, glm::vec2 texScale)
+{
+    int mode = (texID == 0) ? 0 : 2;
+    setTexMaterial(shader, texID, color, mode, shininess, texScale, texID != 0, 1.0f);
+    glm::mat4 model = parentTrans;
+    model = glm::translate(model, glm::vec3(posX, posY, posZ));
+    if (rotX != 0) model = glm::rotate(model, glm::radians(rotX), glm::vec3(1, 0, 0));
+    if (rotY != 0) model = glm::rotate(model, glm::radians(rotY), glm::vec3(0, 1, 0));
+    if (rotZ != 0) model = glm::rotate(model, glm::radians(rotZ), glm::vec3(0, 0, 1));
+    model = glm::scale(model, glm::vec3(scX, scY, scZ));
+    shader.setMat4("model", model);
+    glBindVertexArray(cylTexVAO);
+    // Draw only side faces (64 sectors * 6 indices/sector = 384)
+    glDrawElements(GL_TRIANGLES, 384, GL_UNSIGNED_INT, 0);
+    glBindVertexArray(0);
+}
+
 
 void drawSphereTextured(Shader& shader, glm::mat4 parentTrans,
     float posX, float posY, float posZ,
@@ -1226,7 +1984,9 @@ void drawSphereTextured(Shader& shader, glm::mat4 parentTrans,
     glm::vec2 texScale,
     bool useTexture, float alpha, glm::vec2 texOffset)
 {
-    setTexMaterial(shader, texID, color, texMode, shininess, texScale, useTexture, alpha, texOffset);
+    int mode = (texID == 0 && useTexture == true) ? 0 : texMode;
+    bool usingTex = (texID != 0) && useTexture;
+    setTexMaterial(shader, texID, color, mode, shininess, texScale, usingTex, alpha, texOffset);
     glm::mat4 m = parentTrans;
     m = glm::translate(m, glm::vec3(posX, posY, posZ));
     if (rotX != 0) m = glm::rotate(m, glm::radians(rotX), glm::vec3(1, 0, 0));
@@ -1268,24 +2028,16 @@ void drawPlane(Shader& shader){
     glm::mat4 fuselageVisual = pose * fus;
     fuselageVisual = glm::rotate(fuselageVisual, glm::radians(-90.0f), glm::vec3(1, 0, 0));
 
-    shader.setVec3("material.ambient",  white * 0.3f);
-    shader.setVec3("material.diffuse",  white);
-    shader.setVec3("material.specular", glm::vec3(0.4f));
-    shader.setFloat("material.shininess", 32.0f);
+    // MAIN FUSELAGE (Untextured White)
+    drawCylinderNoCapsTextured(shader, pose * fus, 0, 0, 0, 0, 0, 0, bodyR - 0.02f, bodyLen, bodyR, 0, white, 32.0f, glm::vec2(1.0f));
 
-    drawCylinder(shader, pose * fus, 0, 0, 0, 0, 0, 0, bodyR - 0.02f, bodyLen, bodyR);
+    // FUSELAGE REAR EXHAUST CAP
+    // Use circular disc exactly at the end of the cylinder (-bodyLen * 0.5f)
+    drawDiscTextured(shader, pose * fus, 0, -bodyLen * 0.5f, 0, bodyR - 0.02f, texPlaneExhaust, white);
 
-    {
-        shader.use();
-        shader.setBool("useObjectColor", false);
-        shader.setVec3("material.ambient",  white * 0.3f);
-        shader.setVec3("material.diffuse",  white);
-        shader.setVec3("material.specular", glm::vec3(0.4f));
-        shader.setFloat("material.shininess", 32.0f);
-        shader.setFloat("alpha", 1.0f);
-        drawHalfSphere(shader, pose, 0.0f, 0.0f, 3.99f, 90.0f, 0.0f, 0.0f,
-                       bodyR - 0.02f, 2.0f, bodyR, white);
-    }
+    // NOSE CONE (Untextured White)
+    drawHalfSphereTextured(shader, pose, 0.0f, 0.0f, 3.99f, 90.0f, 0.0f, 0.0f,
+                           bodyR - 0.02f, 2.0f, bodyR, 0, white, 32.0f, glm::vec2(1.0f), 1.0f);
 
     drawPlaneInterior(shader, pose * P, bodyR, bodyLen);
 
@@ -1358,10 +2110,11 @@ void drawPlane(Shader& shader){
     float gap         = bodyR * 1.005f;
     float wingHalfLen = halfWing - gap;
 
-    drawCubeColored(shader, pose * P,  +((gap + wingHalfLen) * 0.48f), wingY, wingZ, 0, 0, 0,
-                    wingHalfLen, wingThkY, wingWidZ, white);
-    drawCubeColored(shader, pose * P,  -((gap + wingHalfLen) * 0.48f), wingY, wingZ, 0, 0, 0,
-                    wingHalfLen, wingThkY, wingWidZ, white);
+    // MAIN WINGS (Untextured White)
+    drawCubeTextured(shader, pose * P, +((gap + wingHalfLen) * 0.48f), wingY, wingZ, 0, 0, 0,
+        wingHalfLen, wingThkY, wingWidZ, 0, white, 0, 32.0f, glm::vec2(1.0f), false);
+    drawCubeTextured(shader, pose * P, -((gap + wingHalfLen) * 0.48f), wingY, wingZ, 0, 0, 0,
+        wingHalfLen, wingThkY, wingWidZ, 0, white, 0, 32.0f, glm::vec2(1.0f), false);
     drawCubeColored(shader, pose * P,  +((gap + wingHalfLen) * 0.48f), wingY + 0.05f, wingZ + 0.385f, 0, 0, 0,
                     wingHalfLen + 0.05f, 0.04f, 0.22f, orange);
     drawCubeColored(shader, pose * P,  -((gap + wingHalfLen) * 0.48f), wingY + 0.05f, wingZ + 0.385f, 0, 0, 0,
@@ -1388,12 +2141,15 @@ void drawPlane(Shader& shader){
         eng = glm::translate(eng, glm::vec3(ex, ey, ez));
         eng = glm::rotate(eng, glm::radians(90.0f), glm::vec3(1, 0, 0));
 
-        shader.setVec3("material.ambient",  orange * 0.3f);
-        shader.setVec3("material.diffuse",  orange);
-        shader.setVec3("material.specular", glm::vec3(0.4f));
-        shader.setFloat("material.shininess", 32.0f);
-        drawCylinder(shader, pose * eng, 0, 0, 0, 0, 0, 0, 0.62f, 1.50f, 0.62f);
-
+        // ENGINE SHELL (Untextured White)
+        drawCylinderNoCapsTextured(shader, pose * eng, 0, 0, 0, 0, 0, 0, 0.62f, 1.50f, 0.62f, 0, white, 32.0f, glm::vec2(1.0f));
+        // ENGINE REAR TURBINE CAP
+        // Circular cap exactly at the rear of the engine
+        drawDiscTextured(shader, pose * eng, 0, -0.75f, 0, 0.62f, texPlaneEngineCap, grey); 
+        // ENGINE FRONT TURBINE CAP
+        // Circular cap perfectly flush inside the front intake to back the 3D fan blades
+        drawDiscTextured(shader, pose * eng, 0, 0.75f, 0, 0.62f, texPlaneEngineCap, grey);
+        
         glm::mat4 fan = P;
         fan = glm::translate(fan, glm::vec3(ex, ey, ez + 0.83f));
         fan = glm::rotate(fan, glm::radians(90.0f), glm::vec3(1, 0, 0));
@@ -1429,24 +2185,26 @@ void drawPlane(Shader& shader){
     float tailWingCenterX = (tailGap * 0.5f) + (tailWingHalfLen * 0.5f);
     float rightWingLen    = tailWingHalfLen + 0.4f;
 
-    drawCubeColored(shader, pose * P,
-                     tailWingCenterX + rightWingLen * 0.5f, tailWingY, tailWingZ,
-                    0, 0, 0, rightWingLen + 0.25f, tailWingThkY, tailWingWidZ, white);
-    drawCubeColored(shader, pose * P,
-                    -(tailWingCenterX + rightWingLen * 0.5f), tailWingY, tailWingZ,
-                    0, 0, 0, rightWingLen + 0.25f, tailWingThkY, tailWingWidZ, white);
+    // TAIL WINGS (Untextured White)
+    drawCubeTextured(shader, pose * P,
+        tailWingCenterX + rightWingLen * 0.5f, tailWingY, tailWingZ,
+        0, 0, 0, rightWingLen + 0.25f, tailWingThkY, tailWingWidZ, 0, white, 0, 32.0f, glm::vec2(1.0f), false);
+    drawCubeTextured(shader, pose * P,
+        -(tailWingCenterX + rightWingLen * 0.5f), tailWingY, tailWingZ,
+        0, 0, 0, rightWingLen + 0.25f, tailWingThkY, tailWingWidZ, 0, white, 0, 32.0f, glm::vec2(1.0f), false);
 
     float tailStripY    = tailWingY + 0.04f;
     float tailStripZ    = tailWingZ + 0.27f;
     float tailStripThkY = 0.04f;
     float tailStripWidZ = 0.16f;
-    float orangeLen     = rightWingLen + 0.25f;
-    drawCubeColored(shader, pose * P,
-                     tailWingCenterX + rightWingLen * 0.5f, tailStripY, tailStripZ,
-                    0, 0, 0, orangeLen, tailStripThkY, tailStripWidZ, orange);
-    drawCubeColored(shader, pose * P,
-                    -(tailWingCenterX + rightWingLen * 0.5f), tailStripY, tailStripZ,
-                    0, 0, 0, orangeLen, tailStripThkY, tailStripWidZ, orange);
+    float orangeLen = rightWingLen + 0.25f;
+    // STRIPS (Untextured Orange)
+    drawCubeTextured(shader, pose * P,
+        tailWingCenterX + rightWingLen * 0.5f, tailStripY, tailStripZ,
+        0, 0, 0, orangeLen, tailStripThkY, tailStripWidZ, 0, orange, 0, 32.0f, glm::vec2(1.0f), false);
+    drawCubeTextured(shader, pose * P,
+        -(tailWingCenterX + rightWingLen * 0.5f), tailStripY, tailStripZ,
+        0, 0, 0, orangeLen, tailStripThkY, tailStripWidZ, 0, orange, 0, 32.0f, glm::vec2(1.0f), false);
 
     float tailHalfX    = tailWingLenX * 0.5f;
     float tailTipLenX  = 0.55f;
@@ -1463,10 +2221,11 @@ void drawPlane(Shader& shader){
     float finHeight   = 1.25f;
     float finBaseY    = bodyR * 0.98f;
     float finCenterY  = finBaseY + finHeight * 0.5f;
+    // FIN
     drawTriPrism(shader, pose * P, 0.0f, finCenterY - 0.25f, zBack + 0.75f,
-                 90.0f, 180.0f, 90.0f, finHeight, 0.12f, 1.90f, white);
-    drawCubeColored(shader, pose * P, 0.0f, finCenterY - 0.25f, zBack + 0.1f, 0, 0, 0,
-                    0.15f, finHeight + 0.65f, 0.10f, orange);
+        90.0f, 180.0f, 90.0f, finHeight, 0.12f, 1.90f, grey); // Using grey to match metallic look
+    drawCubeTextured(shader, pose * P, 0.0f, finCenterY - 0.25f, zBack + 0.1f, 0, 0, 0,
+        0.15f, finHeight + 0.65f, 0.10f, 0, orange, 0, 32.0f, glm::vec2(1.0f), false);
 
     float llX = 0.55f;
     float llY = -0.32f;
@@ -1760,10 +2519,48 @@ void drawFlags(Shader& shader)
 
         glBindVertexArray(flagVAO);
         glBindBuffer(GL_ARRAY_BUFFER, flagVBO);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, vi * sizeof(float), verts);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, FLAG_NODES * 2);
-        glBindVertexArray(0);
     }
-
+    glBindVertexArray(0);
     if (cullWasEnabled) glEnable(GL_CULL_FACE);
 }
+
+void drawHalfSphereTextured(Shader& shader, glm::mat4 parentTrans,
+    float posX, float posY, float posZ,
+    float rotX, float rotY, float rotZ,
+    float scX, float scY, float scZ,
+    unsigned int texID,
+    glm::vec3 color,
+    float shininess,
+    glm::vec2 texScale,
+    float alpha)
+{
+    int mode = (texID == 0) ? 0 : 2;
+    setTexMaterial(shader, texID, color, mode, shininess, texScale, texID != 0, alpha);
+
+    glm::mat4 model = parentTrans;
+    model = glm::translate(model, glm::vec3(posX, posY, posZ));
+    if (rotX != 0) model = glm::rotate(model, glm::radians(rotX), glm::vec3(1, 0, 0));
+    if (rotY != 0) model = glm::rotate(model, glm::radians(rotY), glm::vec3(0, 1, 0));
+    if (rotZ != 0) model = glm::rotate(model, glm::radians(rotZ), glm::vec3(0, 0, 1));
+    model = glm::scale(model, glm::vec3(scX, scY, scZ));
+    shader.setMat4("model", model);
+
+    if (alpha < 0.999f) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    glBindVertexArray(sphereTexVAO);
+    // Draw only the top half of the sphere (16 stacks * 64 sectors * 6 indices = 6144)
+    glDrawElements(GL_TRIANGLES, 6144, GL_UNSIGNED_INT, 0);
+
+    if (alpha < 0.999f) {
+        glDisable(GL_BLEND);
+    }
+    glBindVertexArray(0);
+}
+
+
+

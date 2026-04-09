@@ -148,6 +148,7 @@
     <ClInclude Include="birds.h" />
     <ClInclude Include="humans.h" />
     <ClInclude Include="stb_image.h" />
+    <ClInclude Include="tree.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="fragmentShader.fs" />
@@ -166,6 +167,7 @@
     <ClCompile Include="humans.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="stb_image.cpp" />
+    <ClCompile Include="tree.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

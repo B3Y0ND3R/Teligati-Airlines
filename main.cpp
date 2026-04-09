@@ -169,6 +169,21 @@ unsigned int texHumanMouth = 0;
 unsigned int texHumanFabric = 0;
 unsigned int texHumanHair = 0;
 unsigned int texHumanHead = 0;
+unsigned int texChairFabric   = 0;
+unsigned int texMetalFrame    = 0;
+unsigned int texDarkPlastic   = 0;
+unsigned int texConveyerBelt  = 0;
+unsigned int texBagRest       = 0;
+unsigned int texBackpack      = 0;
+unsigned int texHeliRadar     = 0;
+unsigned int texHeliMFD       = 0;
+unsigned int texArcBanner     = 0;
+
+
+
+unsigned int texLeaf = 0;
+
+unsigned int texBark = 0;
 
 Shader* texShader = nullptr;
 
@@ -245,6 +260,11 @@ int main() {
   
     createCubeTex();
     createFlatQuad();
+    createToiletSeatBSA();
+    createToiletLidBSA();
+    createToiletBowlBSA();
+    createGateArchBSA();
+    createGateBannerBSA();
     createCylinderTex(0.5f, 1.0f, 64);
     createSphereTex(0.5f, 64, 32);
     createConeTex(0.5f, 1.0f, 64);
@@ -276,6 +296,7 @@ int main() {
     texSky      = loadTexture("sky.jpg");
    
     texCorrugatedTank = loadTexture("corrugated_tank.jpg");  
+    texArcBanner      = loadTexture("arc.png");
     texEarthGlobe     = loadTexture("earth_globe.jpg");      
     texRadarDome      = loadTexture("radar_dome.jpg");       
     texTrafficCone    = loadTexture("traffic_cone.jpg");   
@@ -298,7 +319,32 @@ int main() {
     texHumanFabric = loadTexture("human_fabric.png");
     texHumanHair = loadTexture("human_hair.png");
     texHumanHead = loadTexture("human_head.png");
+    texLeaf = loadTexture("leaf_texture.png");
+    texBark = loadTexture("bark_texture.png");
+    texChairFabric = loadTexture("blue_fabric_texture.jpg");
+    texMetalFrame  = loadTexture("metal_frame_texture.jpg");
+    texDarkPlastic = loadTexture("dark_plastic_texture.jpg");
+    texConveyerBelt = loadTexture("conveyer_belt_texture.jpg");
+    texBagRest      = loadTexture("bag_rest_texture.jpg");
+    texBackpack     = loadTexture("backpack_texture.jpg");
+    texHeliRadar  = loadTexture("radar_screen_tex_1775760618588.png"); // Re-purposed fuselage as radar BG
+    texHeliMFD    = loadTexture("pilot_mfd_tex_1775752491939.png");
+    texHeliBody   = loadTexture("heli_fuselage_texture_1775760618588.png");
+    texHeliRotor  = loadTexture("heli_rotor_texture_1775760632544.png");
+    texHeliSkid   = loadTexture("heli_skid_texture_1775760648673.png");
+
+    // --- HIGH-FIDELITY AIRPLANE TEXTURES ---
+    texPlaneBody      = loadTexture("airplane_fuselage.png");
+    texPlaneEngineCap = loadTexture("airplane_turbine.png");
+    texPlaneExhaust   = loadTexture("airplane_exhaust.png");
+    texPlaneFloor     = loadTexture("airplane_floor.png");
+    texPlaneCeil      = loadTexture("airplane_ceiling.png");
+
+
+
+
     for (unsigned int tid : {texWcSignMen, texWcSignWomen}) {
+
         if (tid != 0u) {
             glBindTexture(GL_TEXTURE_2D, tid);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -317,7 +363,7 @@ int main() {
 
     initFlags(40.5f, -0.5f, 0.0f);
     initBirds();
-    initHumans();
+    // initHumans();
 
     // ── Build collision boxes for terminal building walls ─────────────────────
     {
@@ -355,7 +401,7 @@ int main() {
         if (deltaTime > 0.05f) deltaTime = 0.05f;
 
         processInput(window);
-        updateHumans(deltaTime, basic_camera.eye);
+        // updateHumans(deltaTime, basic_camera.eye);
 
         // ── Animate sliding doors ─────────────────────────────────────────────
         {
@@ -531,6 +577,93 @@ int main() {
         if (doorOpen  && doorAngle   < 90.0f) doorAngle   += 120.0f * deltaTime;
         if (!doorOpen && doorAngle   > 0.0f)  doorAngle   -= 120.0f * deltaTime;
         doorAngle = glm::clamp(doorAngle, 0.0f, 90.0f);
+
+        // Helicopter door animation
+        if (heliDoorAngle < heliDoorTarget) heliDoorAngle += 2.0f * deltaTime;
+        if (heliDoorAngle > heliDoorTarget) heliDoorAngle -= 2.0f * deltaTime;
+        heliDoorAngle = glm::clamp(heliDoorAngle, 0.0f, 1.0f);
+
+        // --- HELICOPTER ROTOR & FLIGHT DYNAMICS ---
+        // Power logic: If any flight key is pressed, target full RPM
+        float targetRotorPower = 0.0f;
+        if (glfwGetKey(window, GLFW_KEY_KP_9) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_KP_3) == GLFW_PRESS ||
+            glfwGetKey(window, GLFW_KEY_KP_8) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_KP_2) == GLFW_PRESS ||
+            glfwGetKey(window, GLFW_KEY_KP_4) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_KP_6) == GLFW_PRESS) 
+        {
+            targetRotorPower = 1.0f;
+        }
+
+        // Linear interpolation (ramp) for rotor speed - Manual calculation per request
+        float rampUpRate   = 0.35f;  // Takes ~3 seconds to max
+        float rampDownRate = 0.18f;  // Takes ~5.5 seconds to stop
+        if (targetRotorPower > heliRotorSpeed) {
+            heliRotorSpeed += rampUpRate * deltaTime;
+            if (heliRotorSpeed > targetRotorPower) heliRotorSpeed = targetRotorPower;
+        } else if (targetRotorPower < heliRotorSpeed) {
+            heliRotorSpeed -= rampDownRate * deltaTime;
+            if (heliRotorSpeed < targetRotorPower) heliRotorSpeed = targetRotorPower;
+        }
+
+        // Continuous angular accumulation for animation
+        heliTurbineRot += (heliRotorSpeed * 650.0f) * deltaTime; 
+
+        // Helicopter flight controls 
+        float hSpeedV = 3.8f;   // Realistic vertical speed
+        float hSpeedH = 10.0f;  
+        float heliTurnSpeed = 55.0f;
+
+        float targetPitch = 0.0f;
+        float targetRoll  = 0.0f;
+
+        // Vertical Movement (Only allow takeoff if rotor speed > 85%)
+        if (glfwGetKey(window, GLFW_KEY_KP_9) == GLFW_PRESS) {
+            if (heliRotorSpeed > 0.85f) {
+                heliY += hSpeedV * deltaTime;
+                targetPitch += 12.0f; // Tilt forward a bit while ascending as requested
+            }
+        }
+        if (glfwGetKey(window, GLFW_KEY_KP_3) == GLFW_PRESS) {
+            heliY -= hSpeedV * deltaTime;
+            targetPitch -= 5.0f; 
+        }
+
+        const float HELI_FLOOR = 4.92f;
+        if (heliY < HELI_FLOOR) heliY = HELI_FLOOR;
+
+        // Rotation
+        if (glfwGetKey(window, GLFW_KEY_KP_4) == GLFW_PRESS) {
+            heliYaw += heliTurnSpeed * deltaTime;
+            targetRoll -= 5.0f;
+        }
+        if (glfwGetKey(window, GLFW_KEY_KP_6) == GLFW_PRESS) {
+            heliYaw -= heliTurnSpeed * deltaTime;
+            targetRoll += 5.0f;
+        }
+
+        float radYaw = glm::radians(heliYaw);
+        float hDirX = cosf(radYaw);
+        float hDirZ = -sinf(radYaw);
+
+        // Horizontal Movement
+        if (glfwGetKey(window, GLFW_KEY_KP_8) == GLFW_PRESS) {
+            heliX += hDirX * hSpeedH * deltaTime;
+            heliZ += hDirZ * hSpeedH * deltaTime;
+            targetPitch += 15.0f; 
+        } else if (glfwGetKey(window, GLFW_KEY_KP_2) == GLFW_PRESS) {
+            heliX -= hDirX * hSpeedH * deltaTime;
+            heliZ -= hDirZ * hSpeedH * deltaTime;
+            targetPitch -= 12.0f; 
+        }
+
+        // Realistic hover wobble
+        float fHover = (float)glfwGetTime();
+        targetPitch += (1.2f * sinf(fHover * 0.85f)) * heliRotorSpeed;
+        targetRoll  += (0.8f * cosf(fHover * 1.15f)) * heliRotorSpeed;
+
+        // Smoothly interpolate to targets
+        heliPitch = glm::mix(heliPitch, targetPitch, 2.5f * deltaTime);
+        heliRoll  = glm::mix(heliRoll,  targetRoll,  2.5f * deltaTime);
+
         glfwGetFramebufferSize(window, &SCR_WIDTH, &SCR_HEIGHT);
         int halfW = SCR_WIDTH / 2;
         int halfH = SCR_HEIGHT / 2;
@@ -579,7 +712,9 @@ int main() {
             pts[22] = {14.0f, 3.5f, -9.0f};
             pts[23] = {14.0f, 3.5f, 9.0f};
             pts[24] = {24.0f, 3.5f, 0.0f};
-            pts[25] = {planeX, groundY+planeY+0.28f, planeZ+4.35f};
+            // Airplane Interior Lights
+            pts[25] = {planeX + 2.5f, groundY+planeY+0.6f, planeZ}; // Cockpit
+            pts[26] = {planeX - 1.0f, groundY+planeY+0.6f, planeZ}; // Cabin
             for (int i = 0; i < NR_SCENE_POINT_LIGHTS; i++) {
                 string b = "pointLights[" + to_string(i) + "]";
                 s.setVec3(b+".position",  pts[i]);
@@ -587,9 +722,10 @@ int main() {
                 s.setFloat(b+".linear",    0.12f);
                 s.setFloat(b+".quadratic", 0.06f);
                 bool inTerminal = (i < NR_TERMINAL_INTERIOR_POINT_LIGHTS);
+                bool isHeliLight = (i == 26);
                 s.setVec2("texScale", glm::vec2(1.0f));
-                s.setVec3(b+".diffuse",   inTerminal ? glm::vec3(0.38f) : glm::vec3(0.65f));
-                s.setVec3(b+".specular",  inTerminal ? glm::vec3(0.35f) : glm::vec3(0.75f));
+                s.setVec3(b+".diffuse",   isHeliLight ? glm::vec3(0.85f) : (inTerminal ? glm::vec3(0.38f) : glm::vec3(0.65f)));
+                s.setVec3(b+".specular",  isHeliLight ? glm::vec3(0.40f) : (inTerminal ? glm::vec3(0.35f) : glm::vec3(0.75f)));
             }
             if (isFlashlight) {
                 s.setVec3("spotLight.position", basic_camera.eye);
@@ -797,6 +933,37 @@ int main() {
             basic_camera.Roll   = savedRoll;
         }
 
+        // Draw crosshair if toggled
+        if (showCrosshair) {
+            glDisable(GL_DEPTH_TEST);
+            ourShader.use();
+            glm::mat4 orthoP = glm::ortho(0.0f, (float)SCR_WIDTH, 0.0f, (float)SCR_HEIGHT);
+            ourShader.setMat4("projection", orthoP);
+            ourShader.setMat4("view",       glm::mat4(1.0f));
+            ourShader.setBool("ambientOn",     false);
+            ourShader.setBool("diffuseOn",     false);
+            ourShader.setBool("specularOn",    false);
+            ourShader.setBool("directLightOn", false);
+            ourShader.setBool("pointLightOn",  false);
+            ourShader.setBool("spotLightOn",   false);
+            ourShader.setInt ("texMode",       0);
+            ourShader.setFloat("alpha",        1.0f);
+            
+            float cx  = SCR_WIDTH  * 0.5f;
+            float cy  = SCR_HEIGHT * 0.5f;
+            float th  = 2.0f;
+            float len = 20.0f;
+            glm::vec3 crossCol = glm::vec3(0.0f, 1.0f, 0.15f); // Bright green
+            
+            glm::mat4 M = glm::mat4(1.0f);
+            // Horizontal bar
+            drawCubeColored(ourShader, M, cx, cy, 0.0f, 0,0,0, len, th, 1.0f, crossCol);
+            // Vertical bar
+            drawCubeColored(ourShader, M, cx, cy, 0.0f, 0,0,0, th, len, 1.0f, crossCol);
+            glEnable(GL_DEPTH_TEST);
+        }
+
+
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
@@ -856,7 +1023,7 @@ void processInput(GLFWwindow* window){
     bool nNow = glfwGetKey(window, GLFW_KEY_N) == GLFW_PRESS;
     if (gNow && !gPrev) {
         fanOn = !fanOn;
-        toggleHumansStandUp();
+        // toggleHumansStandUp();
     }
     if (lNow && !lPrev) lightsOn = !lightsOn;
     if (tNow && !tPrev){ takeoffMode = true;  landingMode = false; }
@@ -984,10 +1151,21 @@ void processInput(GLFWwindow* window){
 
 
     static bool jPrev = false, kPrev = false;
+    static bool eqPrev = false;
     bool jNow = glfwGetKey(window, GLFW_KEY_J) == GLFW_PRESS;
     bool kNow = glfwGetKey(window, GLFW_KEY_K) == GLFW_PRESS;
-    if (jNow && !jPrev) { callLift(0); cout << "Lift -> GROUND floor\n"; }
-    if (kNow && !kPrev) { callLift(1); cout << "Lift -> CAB floor\n"; }
+    bool eqNow = glfwGetKey(window, GLFW_KEY_EQUAL) == GLFW_PRESS; // For =/+ key
+    
+    // Use j, k for flight controls now so we don't call elevator logic for them here if it interferes, but let's leave elevator alone unless user asks.
+    // Instead, = toggles crosshair
+    if (eqNow && !eqPrev) {
+        showCrosshair = !showCrosshair;
+        cout << "Crosshair HUD: " << (showCrosshair ? "ON" : "OFF") << "\n";
+    }
+    eqPrev = eqNow;
+
+    if (jNow && !jPrev) { /* callLift(0); cout << "Lift -> GROUND floor\n"; */ }
+    if (kNow && !kPrev) { /* callLift(1); cout << "Lift -> CAB floor\n"; */ }
     jPrev = jNow;
     kPrev = kNow;
 }
@@ -1013,6 +1191,15 @@ void printControls(){
     cout << "N  : Landing Mode\n";
     cout << "O  : Toggle Door\n";
     cout << "P  : Toggle Windows\n";
+    cout << "=  : Toggle Crosshair HUD\n";
+    cout << "\n--- HELICOPTER (Numpad) ---\n";
+    cout << "KP9    : Ascend\n";
+    cout << "KP3    : Descend\n";
+    cout << "KP4    : Rotate Left\n";
+    cout << "KP6    : Rotate Right\n";
+    cout << "KP8    : Fly Forward\n";
+    cout << "KP2    : Fly Backward\n";
+    cout << "Click  : Toggle Helicopter Door\n";
     cout << "1  : Toggle Directional Light\n";
     cout << "2  : Toggle Point Lights\n";
     cout << "3  : Toggle Spot Light\n";
@@ -1109,6 +1296,16 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
                    {bkX + 0.12f, yH0,  cz + dHalf},
                    INTERACT_DIST)) {
         backDoorTarget = (backDoorTarget < 0.5f) ? 1.0f : 0.0f;
+        return;
+    }
+
+    // Helicopter side door AABB (very roughly mapped relative to heli pos)
+    float hdx = cosf(glm::radians(heliYaw));
+    float hdz = -sinf(glm::radians(heliYaw));
+    
+    // We check interaction using simple radius check 
+    if (glm::distance(ro, glm::vec3(heliX, heliY, heliZ)) < INTERACT_DIST * 2.0f) {
+        heliDoorTarget = (heliDoorTarget < 0.5f) ? 1.0f : 0.0f;
         return;
     }
 }

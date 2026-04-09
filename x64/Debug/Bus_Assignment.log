@@ -1,10 +1,28 @@
 ﻿  glad.c
   airplane.cpp
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(839,11): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(861,11): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(947,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1051,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1133,39): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1187,21): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1248,26): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1257,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1265,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1273,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1281,38): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1330,21): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1394,26): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1403,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1411,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1419,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1427,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
   airport.cpp
   birds.cpp
   humans.cpp
   main.cpp
   stb_image.cpp
+  tree.cpp
   Generating Code...
 LINK : warning LNK4098: defaultlib 'LIBCMTD' conflicts with use of other libs; use /NODEFAULTLIB:library
   Bus_Assignment.vcxproj -> D:\bb\Bus_Assignment\x64\Debug\Bus_Assignment.exe

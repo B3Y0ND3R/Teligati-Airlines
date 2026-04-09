@@ -38,7 +38,7 @@ struct PointLight {
     vec3  diffuse;
     vec3  specular;
 };
-#define NR_POINT_LIGHTS 26
+#define NR_POINT_LIGHTS 27
 uniform PointLight pointLights[NR_POINT_LIGHTS];
 
 struct SpotLight {

@@ -1,5 +1,8 @@
-d:\opengl\glad.c;d:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\glad.obj
-d:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp;d:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\airplane.obj
-d:\bb\Bus_Assignment\Bus_Assignment\airport.cpp;d:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\airport.obj
-d:\bb\Bus_Assignment\Bus_Assignment\main.cpp;d:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\main.obj
-d:\bb\Bus_Assignment\Bus_Assignment\stb_image.cpp;d:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\stb_image.obj
+D:\opengl\glad.c;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\glad.obj
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\airplane.obj
+D:\bb\Bus_Assignment\Bus_Assignment\airport.cpp;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\airport.obj
+D:\bb\Bus_Assignment\Bus_Assignment\birds.cpp;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\birds.obj
+D:\bb\Bus_Assignment\Bus_Assignment\humans.cpp;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\humans.obj
+D:\bb\Bus_Assignment\Bus_Assignment\main.cpp;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\main.obj
+D:\bb\Bus_Assignment\Bus_Assignment\stb_image.cpp;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\stb_image.obj
+D:\bb\Bus_Assignment\Bus_Assignment\tree.cpp;D:\bb\Bus_Assignment\Bus_Assignment\Bus_Assignment\x64\Debug\tree.obj
