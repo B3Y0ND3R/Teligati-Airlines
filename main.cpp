@@ -23,6 +23,7 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 void processInput(GLFWwindow* window);
 void drawAxes(Shader shaderProgram, glm::mat4 parentTrans);
 void printControls();
+static bool rayHitsBox(glm::vec3 ro, glm::vec3 rd, glm::vec3 mn, glm::vec3 mx, float maxDist);
 
 int SCR_WIDTH  = 1280;
 int SCR_HEIGHT = 720;
@@ -59,6 +60,13 @@ float frontDoorSlide  = 0.0f;   // 0 = closed, 1 = fully open
 float backDoorSlide   = 0.0f;
 float frontDoorTarget = 0.0f;
 float backDoorTarget  = 0.0f;
+
+// ── Toilet Stall Doors ─────────────────────────────────────────────────────────
+float stallDoorAngle[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+float stallDoorTarget[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+
+// ── Interactive Chairs ─────────────────────────────────────────────────────────
+float chairAngle[20] = {0};
 
 // ── Collision AABB ────────────────────────────────────────────────────────────
 struct ColAABB { glm::vec3 mn, mx; };
@@ -178,6 +186,12 @@ unsigned int texBackpack      = 0;
 unsigned int texHeliRadar     = 0;
 unsigned int texHeliMFD       = 0;
 unsigned int texArcBanner     = 0;
+
+unsigned int texWorkMouse = 0;
+unsigned int texWorkKB = 0;
+unsigned int texWorkPrinter = 0;
+unsigned int texMonitor = 0;
+unsigned int texClock = 0;
 
 
 
@@ -332,6 +346,12 @@ int main() {
     texHeliBody   = loadTexture("heli_fuselage_texture_1775760618588.png");
     texHeliRotor  = loadTexture("heli_rotor_texture_1775760632544.png");
     texHeliSkid   = loadTexture("heli_skid_texture_1775760648673.png");
+    
+    texWorkMouse = loadTexture("workstation_mouse.png");
+    texWorkKB = loadTexture("workstation_keyboard.jpg");
+    texWorkPrinter = loadTexture("workstation_printer.png");
+    texMonitor = loadTexture("monitor.png");
+    texClock = loadTexture("clock.jpg");
 
     // --- HIGH-FIDELITY AIRPLANE TEXTURES ---
     texPlaneBody      = loadTexture("airplane_fuselage.png");
@@ -715,6 +735,24 @@ int main() {
             // Airplane Interior Lights
             pts[25] = {planeX + 2.5f, groundY+planeY+0.6f, planeZ}; // Cockpit
             pts[26] = {planeX - 1.0f, groundY+planeY+0.6f, planeZ}; // Cabin
+            // Parking lot lamp posts (3 posts × 2 sides)  parkX=29, lamps at lpX = parkX-4+lp*4
+            { float parkX = 29.0f, lampY = -0.5f + 4.57f;  // GND=-0.5f
+              pts[27] = {parkX - 4.0f, lampY,  10.0f}; // 10.5 - 0.5
+              pts[28] = {parkX - 4.0f, lampY, -10.0f}; // -10.5 + 0.5
+              pts[29] = {parkX,        lampY,  10.0f};
+              pts[30] = {parkX,        lampY, -10.0f};
+              pts[31] = {parkX + 4.0f, lampY,  10.0f};
+              pts[32] = {parkX + 4.0f, lampY, -10.0f}; }
+            // Runway edge lamps — 8 posts evenly along z at x=±8, y=4.57
+            { float rLampY = -0.5f + 4.57f;  // GND=-0.5f
+              pts[33] = { 7.5f, rLampY, -35.0f}; // 8.0 - 0.5
+              pts[34] = { 7.5f, rLampY, -15.0f};
+              pts[35] = { 7.5f, rLampY,   5.0f};
+              pts[36] = { 7.5f, rLampY,  25.0f};
+              pts[37] = {-7.5f, rLampY, -35.0f}; // -8.0 + 0.5
+              pts[38] = {-7.5f, rLampY, -15.0f};
+              pts[39] = {-7.5f, rLampY,   5.0f};
+              pts[40] = {-7.5f, rLampY,  25.0f}; }
             for (int i = 0; i < NR_SCENE_POINT_LIGHTS; i++) {
                 string b = "pointLights[" + to_string(i) + "]";
                 s.setVec3(b+".position",  pts[i]);
@@ -818,8 +856,9 @@ int main() {
                                  glm::vec2(80.0f, 80.0f));
 
 
-                drawAirport(activeShader);
+                drawAirport(activeShader, stallDoorAngle, chairAngle);
                 drawPlane(activeShader);
+                drawAirportGlass(activeShader);  // deferred glass: composites over planes
                 drawWindsock(activeShader);
                 drawFlags(activeShader);
                 drawBirdsPass(persP, view, basic_camera.eye, spotLightEnabled);
@@ -858,8 +897,9 @@ int main() {
                                      texGrass, glm::vec3(0.25f, 0.65f, 0.20f), 2, 4.0f,
                                      glm::vec2(80.0f, 80.0f));
 
-                    drawAirport(activeShader);
+                    drawAirport(activeShader, stallDoorAngle, chairAngle);
                     drawPlane(activeShader);
+                    drawAirportGlass(activeShader);  // deferred glass pass
                     drawWindsock(activeShader);
                     drawFlags(activeShader);
                     drawBirdsPass(proj, v, eye, false);
@@ -1125,6 +1165,57 @@ void processInput(GLFWwindow* window){
         windPrintTimer = 0.0f;
     }
 
+    // ── Stall Door Animation ──────────────────────────────────────────────────
+    for (int i = 0; i < 6; i++) {
+        if (stallDoorAngle[i] < stallDoorTarget[i]) {
+            stallDoorAngle[i] += 180.0f * deltaTime; // Speed
+            if (stallDoorAngle[i] > stallDoorTarget[i]) stallDoorAngle[i] = stallDoorTarget[i];
+        } else if (stallDoorAngle[i] > stallDoorTarget[i]) {
+            stallDoorAngle[i] -= 180.0f * deltaTime;
+            if (stallDoorAngle[i] < stallDoorTarget[i]) stallDoorAngle[i] = stallDoorTarget[i];
+        }
+    }
+
+    // ── Interactive Chairs (TAB HOLD) ─────────────────────────────────────────
+    if (glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS) {
+        glm::vec3 ro = basic_camera.eye;
+        glm::vec3 rd = glm::normalize(basic_camera.Front);
+
+        // Raycasting against chairs 0-7 (Zone 2 workstations)
+        for (int i = 0; i < 8; ++i) {
+            float chX = 27.92f;
+            float chZ = -10.75f + (float)i * 2.5f;
+            float chY = -0.42f; // intFloor
+            if (rayHitsBox(ro, rd, glm::vec3(chX - 0.4f, chY, chZ - 0.4f), glm::vec3(chX + 0.4f, chY + 1.2f, chZ + 0.4f), 5.0f)) {
+                chairAngle[i] += 180.0f * deltaTime;
+            }
+        }
+        
+        // Raycasting against chairs 8-19 (Control Tower)
+        float tx = 8.0f;
+        float tz = -22.0f;
+        float cHW = 3.47f;
+        float deskD = 0.52f;
+        float cabFloorTop = 12.42f; // GND(-0.5) + 12.0 + 0.70 + 0.22
+        int idx = 8;
+        for (int m = -1; m <= 1; ++m) {
+            float mo = (float)m * 1.60f;
+            glm::vec3 pos[4] = {
+                glm::vec3(tx + cHW - deskD - 0.72f, cabFloorTop, tz + mo),
+                glm::vec3(tx - cHW + deskD + 0.72f, cabFloorTop, tz + mo),
+                glm::vec3(tx + mo, cabFloorTop, tz + cHW - deskD - 0.72f),
+                glm::vec3(tx + mo, cabFloorTop, tz - cHW + deskD + 0.72f)
+            };
+            for (int p = 0; p < 4; ++p) {
+                if (rayHitsBox(ro, rd, glm::vec3(pos[p].x - 0.4f, pos[p].y, pos[p].z - 0.4f), 
+                                       glm::vec3(pos[p].x + 0.4f, pos[p].y + 1.2f, pos[p].z + 0.4f), 5.0f)) {
+                    chairAngle[idx] += 180.0f * deltaTime;
+                }
+                idx++;
+            }
+        }
+    }
+
 
     static bool vPrev = false;
     bool vNow = glfwGetKey(window, GLFW_KEY_V) == GLFW_PRESS;
@@ -1307,5 +1398,47 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
     if (glm::distance(ro, glm::vec3(heliX, heliY, heliZ)) < INTERACT_DIST * 2.0f) {
         heliDoorTarget = (heliDoorTarget < 0.5f) ? 1.0f : 0.0f;
         return;
+    }
+
+    // ── Stall Door Interaction ──
+    const float wrX0 = 32.20f, wrX1 = 40.04f, wrZ1 = 14.50f; 
+    const float wrXmid = 36.12f;
+    const float stallZstart = 12.30f;
+    const float stallDepth = 2.06f;
+    const float intFloor = -0.42f;
+    const float doorY0 = intFloor + 0.08f;
+    const float doorY1 = intFloor + 2.06f;
+    const float jambTh = 0.065f;
+    const float doorThickZ = 0.062f;
+    const float doorZCenter = stallZstart + 0.012f;
+
+    for (int half = 0; half < 2; half++) {
+        float hX0 = (half == 0) ? wrX0 : wrXmid + 0.07f;
+        float hX1 = (half == 0) ? wrXmid - 0.07f : wrX1;
+        float hW = hX1 - hX0;
+        float stallW2 = (hW - 0.06f) / 3.0f; 
+
+        for (int sIdx = 0; sIdx < 3; sIdx++) {
+            float stallL = hX0 + 0.10f + sIdx * stallW2;
+            float stallR = stallL + stallW2;
+            float stCX = stallL + stallW2 * 0.5f;
+
+            float openL = stallL + jambTh;
+            float openR = stallR - jambTh;
+            float openW = openR - openL;
+
+            float doorHpan = doorY1 - doorY0 - 0.06f;
+            float doorYc = doorY0 + 0.03f + doorHpan * 0.5f;
+
+            // Simple box enclosing the door space
+            glm::vec3 mn(stCX - openW * 0.5f, doorYc - doorHpan * 0.5f, doorZCenter - 0.15f);
+            glm::vec3 mx(stCX + openW * 0.5f, doorYc + doorHpan * 0.5f, doorZCenter + 0.15f);
+
+            if (rayHitsBox(ro, rd, mn, mx, INTERACT_DIST)) {
+                int idx = half * 3 + sIdx;
+                stallDoorTarget[idx] = (stallDoorTarget[idx] < 45.0f) ? 90.0f : 0.0f;
+                return;
+            }
+        }
     }
 }

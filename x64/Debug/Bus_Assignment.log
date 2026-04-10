@@ -1,22 +1,22 @@
 ﻿  glad.c
   airplane.cpp
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(839,11): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(861,11): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(947,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1051,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1133,39): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1187,21): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1248,26): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1257,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1265,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1273,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1281,38): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1330,21): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1394,26): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1403,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1411,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1419,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
-D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1427,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(840,11): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(862,11): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(948,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1052,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1134,39): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1189,21): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1250,26): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1259,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1267,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1275,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1283,38): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1332,21): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1396,26): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1405,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1413,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1421,28): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+D:\bb\Bus_Assignment\Bus_Assignment\airplane.cpp(1429,40): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
   airport.cpp
   birds.cpp
   humans.cpp

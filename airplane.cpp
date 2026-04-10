@@ -138,7 +138,8 @@ static void drawPlaneInterior(Shader& shader, glm::mat4 planeModel, float bodyR,
 static void drawPlaneLandingGear(Shader& shader, glm::mat4 planeModel, float bodyR, float bodyLen, float zFront, float zBack);
 static void setTexMaterial(Shader& shader, unsigned int texID,
     glm::vec3 color, int callTexMode, float shininess, glm::vec2 texScale,
-    bool useTexture = true, float alpha = 1.0f, glm::vec2 texOffset = glm::vec2(0.0f));
+    bool useTexture = true, float alpha = 1.0f, glm::vec2 texOffset = glm::vec2(0.0f),
+    glm::vec3 emissive = glm::vec3(0.0f));
 
 
 void createCube(){
@@ -1160,6 +1161,7 @@ void drawToiletLidBSA(Shader& shader, glm::mat4 parentTrans, float posX, float p
     m = glm::rotate(m, glm::radians(rotX), glm::vec3(1.0f, 0.0f, 0.0f));
     m = glm::translate(m, glm::vec3(0.0f, 0.0f, 0.25f));
     
+    shader.setMat4("model", m);  // <-- was missing, lid never rotated
     glBindVertexArray(toiletLidVAO);
     glDrawElements(GL_TRIANGLES, toiletLidIndexCount, GL_UNSIGNED_INT, 0);
     glBindVertexArray(0);
@@ -1881,7 +1883,7 @@ void drawConeTextured(Shader& shader, glm::mat4 parentTrans,
 
 static void setTexMaterial(Shader& shader, unsigned int texID,
     glm::vec3 color, int callTexMode, float shininess, glm::vec2 texScale,
-    bool useTexture, float alpha, glm::vec2 texOffset)
+    bool useTexture, float alpha, glm::vec2 texOffset, glm::vec3 emissive)
 {
     shader.use();   
     shader.setInt("uvUseRemap", 0);
@@ -1891,9 +1893,10 @@ static void setTexMaterial(Shader& shader, unsigned int texID,
     shader.setInt("isWaterStream", 0);
     shader.setInt("numImpacts", 0);
 
-    int effectiveTexMode = useTexture
-        ? ((texMode > 0) ? texMode : callTexMode)
-        : 0;
+    int effectiveTexMode = useTexture ? callTexMode : 0;
+    if (useTexture && texMode != 2) {
+        effectiveTexMode = texMode; 
+    }
     shader.setInt("texMode", effectiveTexMode);
     shader.setInt("texUnit", 0);
     shader.setBool("useObjectColor", false);
@@ -1901,7 +1904,7 @@ static void setTexMaterial(Shader& shader, unsigned int texID,
     shader.setVec3("material.diffuse", color);
     shader.setVec3("material.specular", glm::vec3(0.5f));
     shader.setFloat("material.shininess", shininess);
-    shader.setVec3("material.emissive", glm::vec3(0.0f));
+    shader.setVec3("material.emissive", emissive);
     shader.setFloat("alpha", alpha);
     shader.setVec2("texScale", texScale);
     shader.setVec2("texOffset", texOffset);
@@ -1917,9 +1920,9 @@ void drawCubeTextured(Shader& shader, glm::mat4 parentTrans,
     unsigned int texID,
     glm::vec3 color, int texMode, float shininess,
     glm::vec2 texScale,
-    bool useTexture, float alpha, glm::vec2 texOffset)
+    bool useTexture, float alpha, glm::vec2 texOffset, glm::vec3 emissive)
 {
-    setTexMaterial(shader, texID, color, texMode, shininess, texScale, useTexture, alpha, texOffset);
+    setTexMaterial(shader, texID, color, texMode, shininess, texScale, useTexture, alpha, texOffset, emissive);
     glm::mat4 m = parentTrans;
     m = glm::translate(m, glm::vec3(posX, posY, posZ));
     if (rotX != 0) m = glm::rotate(m, glm::radians(rotX), glm::vec3(1, 0, 0));
@@ -1927,8 +1930,87 @@ void drawCubeTextured(Shader& shader, glm::mat4 parentTrans,
     if (rotZ != 0) m = glm::rotate(m, glm::radians(rotZ), glm::vec3(0, 0, 1));
     m = glm::scale(m, glm::vec3(scX, scY, scZ));
     shader.setMat4("model", m);
+    if (alpha < 0.999f) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
     glBindVertexArray(cubeTexVAO);
     glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
+    if (alpha < 0.999f) glDisable(GL_BLEND);
+}
+
+
+// Glass panel: material setup identical to drawHalfSphereTextured (helicopter windshield).
+// Uses texMode=2 (texture * diffuse_tint) + high specular + correct alpha blending on a cube.
+struct GlassDrawCommand {
+    glm::mat4 m;
+    unsigned int texID;
+    glm::vec3 glassColor;
+    float alpha;
+};
+
+std::vector<GlassDrawCommand> g_glassQueue;
+
+void drawGlassPanel(Shader& shader, glm::mat4 parentTrans,
+    float posX, float posY, float posZ,
+    float rotX, float rotY, float rotZ,
+    float scX, float scY, float scZ,
+    unsigned int texID,
+    glm::vec3 glassColor,
+    float alpha)
+{
+    glm::mat4 m = parentTrans;
+    m = glm::translate(m, glm::vec3(posX, posY, posZ));
+    if (rotX != 0) m = glm::rotate(m, glm::radians(rotX), glm::vec3(1, 0, 0));
+    if (rotY != 0) m = glm::rotate(m, glm::radians(rotY), glm::vec3(0, 1, 0));
+    if (rotZ != 0) m = glm::rotate(m, glm::radians(rotZ), glm::vec3(0, 0, 1));
+    m = glm::scale(m, glm::vec3(scX, scY, scZ));
+
+    g_glassQueue.push_back({m, texID, glassColor, alpha});
+}
+
+void replayAndClearGlassQueue(Shader& shader) {
+    if (g_glassQueue.empty()) return;
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    
+    for (const auto& cmd : g_glassQueue) {
+        int mode = (cmd.texID == 0) ? 0 : 2;
+        shader.use();
+        shader.setInt("uvUseRemap", 0);
+        shader.setInt("isWater", 0);
+        shader.setInt("isWaterSurface", 0);
+        shader.setInt("isWaterfall", 0);
+        shader.setInt("isWaterStream", 0);
+        shader.setInt("numImpacts", 0);
+        shader.setInt("texMode", mode);
+        shader.setInt("texUnit", 0);
+        shader.setBool("useObjectColor", false);
+        shader.setVec3("material.ambient",   cmd.glassColor * 0.25f);
+        shader.setVec3("material.diffuse",   cmd.glassColor);
+        shader.setVec3("material.specular",  glm::vec3(0.9f));
+        shader.setFloat("material.shininess", 96.0f);
+        shader.setVec3("material.emissive",  glm::vec3(0.0f));
+        shader.setFloat("alpha", cmd.alpha);
+        shader.setVec2("texScale", glm::vec2(1.0f));
+        shader.setVec2("texOffset", glm::vec2(0.0f));
+        
+        if (cmd.texID != 0) {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, cmd.texID);
+        }
+        shader.setMat4("model", cmd.m);
+
+        glBindVertexArray(cubeTexVAO);
+        glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
+    }
+    
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glBindVertexArray(0);
+    g_glassQueue.clear();
 }
 
 
@@ -1949,8 +2031,13 @@ void drawCylinderTextured(Shader& shader, glm::mat4 parentTrans,
     if (rotZ != 0) m = glm::rotate(m, glm::radians(rotZ), glm::vec3(0, 0, 1));
     m = glm::scale(m, glm::vec3(scX, scY, scZ));
     shader.setMat4("model", m);
+    if (alpha < 0.999f) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
     glBindVertexArray(cylTexVAO);
     glDrawElements(GL_TRIANGLES, cylTexIndexCount, GL_UNSIGNED_INT, 0);
+    if (alpha < 0.999f) glDisable(GL_BLEND);
 }
 
 void drawCylinderNoCapsTextured(Shader& shader, glm::mat4 parentTrans,
@@ -2534,10 +2621,11 @@ void drawHalfSphereTextured(Shader& shader, glm::mat4 parentTrans,
     glm::vec3 color,
     float shininess,
     glm::vec2 texScale,
-    float alpha)
+    float alpha,
+    glm::vec3 emissive)
 {
     int mode = (texID == 0) ? 0 : 2;
-    setTexMaterial(shader, texID, color, mode, shininess, texScale, texID != 0, alpha);
+    setTexMaterial(shader, texID, color, mode, shininess, texScale, texID != 0, alpha, glm::vec2(0.0f), emissive);
 
     glm::mat4 model = parentTrans;
     model = glm::translate(model, glm::vec3(posX, posY, posZ));

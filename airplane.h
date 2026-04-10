@@ -146,6 +146,11 @@ extern unsigned int texBackpack;
 extern unsigned int texHeliRadar;
 extern unsigned int texHeliMFD;
 
+extern unsigned int texWorkMouse;
+extern unsigned int texWorkKB;
+extern unsigned int texWorkPrinter;
+extern unsigned int texMonitor;
+
 extern unsigned int texPlaneBody;
 extern unsigned int texPlaneEngineCap;
 extern unsigned int texPlaneExhaust;
@@ -260,7 +265,8 @@ void drawCubeTextured(Shader& shader, glm::mat4 parentTrans,
     glm::vec2 texScale = glm::vec2(1.0f),
     bool useTexture = true,
     float alpha = 1.0f,
-    glm::vec2 texOffset = glm::vec2(0.0f));
+    glm::vec2 texOffset = glm::vec2(0.0f),
+    glm::vec3 emissive = glm::vec3(0.0f));
 
 void drawCylinderTextured(Shader& shader, glm::mat4 parentTrans,
     float posX, float posY, float posZ,
@@ -296,7 +302,8 @@ void drawHalfSphereTextured(Shader& shader, glm::mat4 parentTrans,
     glm::vec3 color = glm::vec3(1.0f),
     float shininess = 32.0f,
     glm::vec2 texScale = glm::vec2(1.0f),
-    float alpha = 1.0f);
+    float alpha = 1.0f,
+    glm::vec3 emissive = glm::vec3(0.0f));
 
 void drawCylinderNoCapsTextured(Shader& shader, glm::mat4 parentTrans,
     float posX, float posY, float posZ,
@@ -309,3 +316,15 @@ void drawCylinderNoCapsTextured(Shader& shader, glm::mat4 parentTrans,
 
 void drawPlane(Shader& shader);
 void drawAirportPlanes(Shader& shader);
+
+// Glass panel — material identical to helicopter windshield (drawHalfSphereTextured),
+// but rendered as a flat cube. Use glDepthMask(GL_FALSE/TRUE) around the call site.
+void drawGlassPanel(Shader& shader, glm::mat4 parentTrans,
+    float posX, float posY, float posZ,
+    float rotX, float rotY, float rotZ,
+    float scX, float scY, float scZ,
+    unsigned int texID,
+    glm::vec3 glassColor,
+    float alpha = 0.35f);
+
+void replayAndClearGlassQueue(Shader& shader);

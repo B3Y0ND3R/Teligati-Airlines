@@ -186,9 +186,11 @@ void drawTrees(Shader& shader, float time)
 {
     struct Spec { float x, z; float leanZ, leanX; int seed; float trunkLen; float trunkThk; };
     static const Spec TREES[] = {
-        { -13.0f,  5.5f, -4.0f,  2.0f, 101, 2.2f, 0.32f },
-        { -21.0f, 16.5f,  5.0f, -1.5f, 202, 2.6f, 0.36f },
-        { -13.0f, 27.5f,  3.0f,  3.5f, 303, 2.3f, 0.30f },
+        // Front Gate (Replacing Placeholders)
+        { 44.5f,  8.5f,   0.0f,  4.0f, 101,  2.2f, 0.32f },
+        { 44.5f, -8.5f,   0.0f, -4.0f, 102,  2.1f, 0.30f },
+        // Beside Control Tower
+        { 10.0f,-18.0f,   3.0f, -2.0f, 201,  2.6f, 0.36f },
     };
 
     const mat4 I = mat4(1.0f);

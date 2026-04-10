@@ -38,7 +38,7 @@ struct PointLight {
     vec3  diffuse;
     vec3  specular;
 };
-#define NR_POINT_LIGHTS 27
+#define NR_POINT_LIGHTS 41
 uniform PointLight pointLights[NR_POINT_LIGHTS];
 
 struct SpotLight {
@@ -180,6 +180,12 @@ void main()
     if (texMode == 3)
     {
         FragColor = vec4(vec3(texture(texUnit, TexCoords)), alpha);
+        return;
+    }
+
+    if (texMode == 4)
+    {
+        FragColor = vec4(vec3(texture(texUnit, TexCoords)) * material.diffuse, alpha);
         return;
     }
 
